@@ -3,7 +3,7 @@
 Keep has no delivery roles. Anyone may perform any activity that their access allows: a
 developer may report a defect, and a project manager may implement a task. Access remains
 as it is (workspace owner and workspace administrators, a project's managers, a project's members),
-as `project-management.md` states. What Keep adds is a method for each activity. When the person
+as `project-management.md` of the `keep` skill states. What Keep adds is a method for each activity. When the person
 performs one of these activities, follow its method, whoever they are.
 
 Each method below describes a project at the Standard level. The project's own controls
@@ -32,7 +32,7 @@ The person decides that a request is work and states exactly what is wanted.
 2. Write the statement in `body`: what must be true, and why, in the person's words.
 3. Write the acceptance criteria in `acceptance_md` as a top-level list, one checkable
    criterion per item. Each top-level item is one criterion; text that is not a list is a
-   single criterion. See [requirements.md](requirements.md).
+   single criterion. The `keep` skill names the skill that holds the method of requirements.
 4. Request the module (`module_id`) and the release it is promised into
    (`target_cycle_id`).
 
@@ -55,8 +55,8 @@ The person decides the schedule of work and identifies the risks.
 2. Request an estimate on each task that is planned into a cycle, and record the person's
    figure with `update_thread_detail` and `patch.estimate_hours`.
 3. Report tasks without estimates, blocked or overdue work, open risks and open questions.
-   Keep records no capacity: make no statement about whether the plan fits the cycle. See
-   [cycles-and-releases.md](cycles-and-releases.md).
+   Keep records no capacity: make no statement about whether the plan fits the cycle. The `keep` skill
+   names the skill that holds the rules of cycles.
 4. Record a risk with `record_risk` and a question that must be answered with
    `open_question`, addressed to a named person.
 
@@ -67,7 +67,7 @@ The person, or the assistant on their behalf, does the work of a task.
 1. Call `start_work`. Read its `protocol` block: state the project's rules in one line,
    and read the linked artifacts when the project asks for it.
 2. Call `checkpoint_work` at each completed step, with the commits the step made.
-3. Record the deliverable (see [ways-of-working.md](ways-of-working.md)): the commits when
+3. Record the deliverable (see `ways-of-working.md` of the `keep` skill): the commits when
    the work changed code; otherwise offer to save the document the work produced as an
    artifact linked to the task, or record a link or a written outcome.
 4. Work through the Definition of Done: Keep marks the items it can establish; mark the
@@ -113,7 +113,7 @@ The person reports that something does not behave as intended.
 
 ## 9. Releasing
 
-The person closes a release. The rules are in [cycles-and-releases.md](cycles-and-releases.md).
+The person closes a release. The rules are in the skill that the `keep` skill names for cycles and releases.
 
 1. Confirm that every task that was released is `done`, and that every requirement targeted at
    the release is Done or Canceled.

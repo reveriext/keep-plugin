@@ -19,7 +19,7 @@ Choose it deliberately.
 - **Type follows relationship**, and the server enforces it:
   - a **bug** is against a requirement that is already **delivered** (status `review` or `done`):
     `open_task { task_type: "bug", requirement_id }`, with `steps_md` / `expected_md` / `actual_md`.
-    Against a requirement that is *not* delivered the work is simply unfinished: open a plain task
+    Against a requirement that is *not* delivered the work is unfinished: open a plain task
     under it. Against nothing at all: a plain task.
   - a **chore or follow-up may stand alone** as a task with no requirement.
 - A **module is a shelf, not work**: a name, a short description, an owner, and no dates,
@@ -164,6 +164,31 @@ A change request is **its own requirement record**, not an edit:
 A record points at what it relates to; it never copies it. Use `link_threads` with:
 `parent`, `related`, `blocks` / `blocked_by`, `derives_from`, `supersedes`, `references`,
 `part_of`.
+
+## Artifacts: one per document, kept current
+
+An artifact is the current copy of one document, and its versions are its history. Keep saves
+each new body as a new version, so a rewrite loses nothing.
+
+1. **Search before you create.** Call `list_artifacts` (with `q`, and `include_archived` when
+   the document may have been archived) or `search_threads`. If an artifact for the same
+   document exists, change that artifact; do not create another.
+2. **One artifact per document.** Never create a copy, a dated duplicate or a second version
+   as its own artifact. A revision of the same document is a new version of its artifact.
+3. **Update it to make a version.** Replace the body with `update_artifact`, or change part of
+   it with `edit_artifact`. Every earlier version remains: `list_artifact_versions` lists them,
+   `read_artifact` with `version` reads one, and `restore_artifact_version` makes one current
+   again. A rewrite in place is therefore safe.
+4. **Save the final copy only.** Working text remains where the work is done until it is final; the
+   artifact receives the final text.
+5. **Retain only what is needed.** When an artifact is superseded or no longer used, propose to
+   archive it, and call `archive_artifact` on the person's word; `unarchive_artifact` restores
+   it. Any removal beyond archiving is the person's decision: `delete_thread` moves a record to
+   the recycle bin, and no tool deletes an artifact permanently. Release notes attached to a
+   closed release remain as they are.
+6. **File and link related artifacts.** Put related artifacts in one folder (`create_artifact` with
+   `type: "collection"`, then `collection_id`, or `move_artifact`), and link each artifact to
+   the record it serves with `link_threads`.
 
 ## Before you open anything
 

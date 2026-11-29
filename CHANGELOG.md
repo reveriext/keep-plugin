@@ -1,5 +1,101 @@
 # Changelog
 
+## 3.6.0
+
+- Five skills: the principal skill `keep` holds the rules that every skill shares (the connection
+  and the conversation's `client_session`, the Keep session that a subagent shares, the record named
+  in every commit and the rule that time is recorded as the work proceeds) and names four specialist
+  skills, which the assistant loads when the work calls for them: `keep-time`,
+  `keep-requirements`, `keep-releases` and `keep-reports`. The reference files move with them, and
+  their text is unchanged except where a sentence names another skill. The connector's `get_skill`
+  takes `skill` to return a specialist skill; `reference` alone still returns any reference file.
+- Time as the work proceeds: the Keep skill opens a work session for each piece of
+  Keep work without being asked, checkpoints at each completed step, and shows the summary at the
+  end of each piece of work, not only when a task closes, then starts work again if the work
+  continues. You confirm, modify or decline each piece of work when it is completed, and each
+  piece you confirm becomes its own entry; an unanswered suggestion is saved awaiting
+  confirmation in My time.
+- A subagent shares the conversation's `client_session` and work session: its brief gives it
+  both, with a `client_agent` label, and instructs it to record checkpoints on that work session
+  and never to stop, pause or switch it; only the conversation does. A separate assistant session
+  calls `connection_status` itself and opens its own work session.
+- Your prompts, where the plugin's hooks do not run: the answer `answer_pending` now states that
+  Keep holds the report (`held`) and, when the workspace has already answered that it knows no
+  project of the conversation, `awaiting: "work_session"`; the skill then starts or resumes the
+  work session. Once you and an owner of the workspace have accepted the Terms of Service of
+  29 November 2026 or of a later version, `start_work` under the conversation's issued identifier associates
+  the conversation with the record's project, so that a prompt reported while no work session is open is recorded on that project
+  rather than deleted after 60 minutes, unless Person time tracking is Off for that project. A
+  prompt that the assistant reports never reaches the work session of another assistant session.
+- `checkpoint_work` answers `time` (the work session's assistant time and the user time awaiting
+  confirmation) and, on a work session closed after inactivity, `resume`, which names the
+  `start_work` call that resumes it.
+- Codex and Cursor: Keep records the plugin's reports from these assistants only for a person
+  who has accepted the Terms of Service of 29 November 2026 or of a later version, where an owner of the
+  workspace concerned has also accepted them, and only those made from the later of those
+  acceptances. Keep acknowledges receipt of any other report and discards it, on receipt or before
+  it reaches the workspace, so the plugin removes it from its spool; the reports from Claude Code
+  are unchanged.
+- The notice of the plugin's reports: once for each person in each assistant, the first time
+  that assistant's plugin hooks report to Keep, Keep returns a notice that states what the plugin
+  reports and who can see the time recorded. Claude Code displays it to you, as it displays the
+  notice of time awaiting confirmation. In Codex and Cursor, the notice follows the connection
+  statement in the context, and the plugin's instruction asks the assistant to state it to you
+  once.
+- Cursor: the README states, for the answer of the `subagentStart` hook, that by Cursor's hook
+  reference a refusal or a request for approval by any other hook prevails over it, that a
+  plugin's hooks run after the enterprise, team, project and user hooks, and that the plugin
+  changes no setting of Cursor.
+- When Keep cannot verify the request limit, it refuses a call before the tool runs, with
+  `rate_limiter_unavailable` and the interval after which to repeat it. The Keep skill now
+  directs the assistant to wait for that interval and to repeat the same call once, including a change,
+  because the refused call created or modified no record. On a second such refusal, the assistant
+  does not repeat the call and states Keep's refusal to the person. In Code Mode, a script that such a
+  refusal stopped is run once more, unchanged. The Keep plugin's report of the session's activity
+  already sends the same events again once the interval has passed; a test now verifies this
+  behavior.
+- Time: the Keep skill no longer asks for the seconds the person was active
+  (`usage.user_active_seconds`), and Keep no longer uses them. A report from an earlier version
+  that still carries the figure is accepted, and the figure is ignored and not stored.
+- Codex: the plugin reports each turn, each subagent and the token counts of each model request,
+  as it does in Claude Code, from hooks of its own (`hooks/codex.json`, named by the `com.openai`
+  extension of `plugin.json`) that run the same scripts and send to the same address. On each
+  prompt, Codex calls `connection_status` through its connector named `keep`; the report code is
+  read only from the context that Codex marks as a hook's. The token counts are those Codex
+  states after each request to the model. Codex runs the hooks once you have trusted them with
+  `/hooks`. The package for the OpenAI directory carries no hooks and no scripts. Keep does not
+  return to Codex the notice of user time awaiting confirmation. The plugin reports no answer to
+  a question the assistant asks in Codex.
+- Cursor: the plugin reports each prompt, each turn and each subagent from hooks of its own
+  (`hooks/cursor.json`, named by the Cursor manifest). Cursor runs no hook that calls the Keep
+  connector: at the start of a session, the assistant is asked to call `connection_status` with
+  the session's identifier, and the report code is read only from Keep's own answer to that call.
+  A separate process sends the reports, so that nothing waits on Keep. Cursor states no token
+  counts, and there the plugin reports neither the start of a tool call, nor a wait for you, nor
+  your answer to a question the assistant asks. The scripts keep their files in
+  `~/.cursor/plugin-data/keep`.
+- Cursor: a subagent's start that has not ended within 24 hours is removed at the next start
+  of a session or of a subagent, as well as at a subagent's end, and is never matched to an end.
+  Keep does not return to Cursor the notice of user time awaiting confirmation, since Cursor
+  passes the answer of that call to the assistant. The instruction at the start of a session
+  states that the plugin reports the time of each of the person's prompts, never their content.
+- Codex: `session-check.sh` writes, and `active.sh` reads, in the plugin's data folder that
+  Codex provides (`PLUGIN_DATA`) when `CLAUDE_PLUGIN_DATA` is not set.
+- The README states, for Codex and for Cursor, every hook, what it reads, what it sends, what it
+  stores and how to stop it.
+- Each report states the assistant whose hooks reported the session (`claude-code`, `codex` or
+  `cursor`), recorded in the session's state by its own hooks, so that Keep shows a run reported
+  from Codex or Cursor under that assistant's name rather than as Claude Code. A workspace that
+  does not yet read the name records the run as before.
+- An event older than 7 days is no longer sent from the spool of an earlier session: every spool
+  is bounded before its reports are sent, so no event older than 7 days is sent from any spool.
+- The Keep skill's references name the Growth feature as the plan applies it: "The Time report
+  and a project's time files". Each person's own time files are on every plan.
+- Artifacts: the Keep skill searches for an existing artifact before it creates one, keeps one
+  artifact for each document and updates it to make a new version, saves only the final copy,
+  and proposes to archive an artifact that is superseded. Every earlier version remains
+  retrievable.
+
 ## 3.5.1
 
 - The Keep skill verifies the connection and the Keep plugin's version itself, once per session,

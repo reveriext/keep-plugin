@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "keep",
-  "version": "3.5.1",
-  "description": "Your team and your AI assistants, in one shared workspace: the Keep connector and the Keep skill.",
+  "version": "3.6.0",
+  "description": "Your team and your AI assistants, in one shared workspace: the Keep connector and the Keep skills.",
   "author": {
     "name": "Reveriext Inc.",
     "url": "https://hykeep.app"
@@ -13,13 +13,25 @@
   "keywords": ["project management", "requirements", "tasks", "time tracking"],
   "extensions": {
     "com.openai": {
+      "hooks": "./hooks/codex.json",
       "interface": {
         "displayName": "Keep",
         "shortDescription": "Team and AI in one workspace",
-        "longDescription": "Keep is a shared workspace for your team and your AI assistants: requirements, tasks, decisions, documents and time, connected to the project they belong to, for teams that deliver software. The plugin provides the Keep connector and the Keep skill, which instructs the assistant to manage the project's record: to record requirements, tasks and decisions, to record its work sessions on the record in focus and to keep each record's status accurate. A Keep account is required: the person signs in with it, and the assistant acts only within that person's access and role.",
+        "longDescription": "Keep is a shared workspace for your team and your AI assistants: requirements, tasks, decisions, documents and time, connected to the project they belong to, for teams that deliver software. The plugin provides the Keep connector and the Keep skills: the principal skill and four specialist skills. With them, the assistant finds the project to which the work belongs, records requirements, tasks, decisions, risks and notes, keeps each record's status accurate, records its work sessions on the record in focus, and prepares a project's reports for a person who manages it.\n\nThe assistant acts only as the person who signs in, within that person's workspace membership and roles. Where the person's role does not permit a decision, a status update or a share link to take effect immediately, Keep places it in the Queue for approval. The assistant cannot delete a record permanently.\n\nA Keep account is required: the person signs in with an existing Keep account. Workspaces are created, and plans and billing are managed, in Keep itself, not through the plugin.",
         "developerName": "Reveriext Inc.",
         "category": "Productivity",
-        "capabilities": [],
+        "defaultPrompt": [
+          "Summarize what needs attention in my Keep projects this week.",
+          "Open a task in Keep for the work discussed in this conversation, under its requirement.",
+          "Prepare the project report for my Keep project for the last 7 days."
+        ],
+        "capabilities": [
+          "Read projects, requirements, tasks, decisions and documents",
+          "Record requirements, tasks, decisions, risks and notes",
+          "Move a record through its status workflow",
+          "Record work sessions and time on a record",
+          "Prepare a project's reports for a person who manages it"
+        ],
         "websiteURL": "https://hykeep.app",
         "supportURL": "https://hykeep.app/support",
         "privacyPolicyURL": "https://hykeep.app/privacy",

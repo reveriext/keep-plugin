@@ -22,22 +22,40 @@ once through the Keep plugin. Both reach the same Keep. If the person sees two e
 one is connected and the other is not, state: "Keep is listed twice. Use one entry and
 remove the other." Neither entry holds data of its own. Removing one entry does not delete any data.
 
+## When Keep cannot verify the request limit
+
+A Keep call may be refused with the sentence "Keep cannot verify the request limit at present,
+so the request was not processed. Repeat the request after 30 seconds." (`rate_limiter_unavailable`,
+JSON-RPC code -32030, `retry_after_ms` in the refusal's data). Keep is connected: the refusal
+occurs before the tool runs, so no record was created or modified. In that case:
+
+1. Wait for the interval that the refusal states (`retry_after_ms`, or the seconds in its
+   sentence), then repeat the same call once, with the same arguments. This applies to a change
+   as well as to a read, because the refused call created or modified no record.
+2. If the repetition is refused in the same way, do not repeat the call again. State Keep's
+   sentence to the person, and do not describe the work as recorded.
+3. This is not the refusal of a request over a limit ("You have reached the request limit",
+   JSON-RPC code -32029). Repeat that request only after the interval it states.
+
 ## When Keep is connected
 
-In Claude Code, the Keep plugin verifies the connection at the first prompt of each
-session, except in the Code tab of the Claude desktop application, where its verification
-does not run. When it reports "Keep is connected as" a person, state that statement to the
-person once, in one line, and do not repeat it in the same session.
+In Claude Code and Codex, the Keep plugin verifies the connection at the first prompt of each
+session; in Cursor, its instruction asks you to make the verification at the start of your
+first reply in the session. In the Code tab of the Claude desktop application, the Keep
+plugin does not run this verification. When it reports "Keep is connected as" a person, state
+that statement to the person once, in one line, and do not repeat it in the same session.
 
 ## When the Keep plugin is out of date
 
-In Claude Code, the Keep plugin sends its version to Keep at the first prompt of each
-session. When a newer version is published, Keep adds a statement that begins "The Keep
-plugin in this assistant is out of date", with the installed version, the current version
-and the update step for the assistant in use. State that statement to the person once,
-after the connection statement, in Keep's words, and do not repeat it in the same session.
-Do not update the plugin on the person's behalf. When Keep adds no such statement, the
-plugin is current: say nothing about its version.
+In Claude Code and Codex, the Keep plugin sends its version to Keep at the first prompt of
+each session; in Cursor, the plugin's instruction asks you to send the version in that
+verification, at the start of your first reply in the session. When a newer version is
+published, Keep adds a statement that begins "The Keep plugin in this assistant is out of
+date", with the installed version, the current version and the update step for the assistant
+in use. State that statement to the person once, after the connection statement, in Keep's
+words, and do not repeat it in the same session. Do not update the plugin on the person's
+behalf. When Keep adds no such statement, the plugin is current: say nothing about its
+version.
 
 ## At the start of a conversation: the verification and the identifier
 
@@ -50,7 +68,7 @@ connection statement it returns and, when it states that the plugin is out of da
 step, and ask the person to update the plugin before the work continues. In Claude Code, a
 missing statement also means that the plugin did not run its own verification in this session,
 so it did not report the person's prompts and answers: Keep measures the assistant time from
-Keep's calls, and you report each prompt of the person as time.md states. State this to the
+Keep's calls, and you report each prompt of the person as the `keep-time` skill states. State this to the
 person once, in one line.
 
 The same call returns `client_session`: the identifier that Keep issues for this conversation.
@@ -74,6 +92,34 @@ unchanged, as `client_session` on every later Keep call, reads included, and on 
   provided that no work session of the person is open while it reads; a read made while one is
   open counts toward that session's time. Once the conversation changes a record or opens a
   work session, its time is recorded.
+
+## Subagents, and conversations you start
+
+- **A subagent shares this conversation's Keep session**: the same
+  `client_session` and the same work session, so its time accumulates into this conversation's
+  work. In its brief:
+  - give it this conversation's `client_session` and the `session_id` of the work session that is currently
+    open, and a `client_agent` label that names its role (for example `reviewer`: letters, digits
+    and `-`, `_`, `.` or `:`, up to 64 characters), and instruct it to send both on each Keep call;
+  - instruct it to call `checkpoint_work` on that work session at each completed step, with its
+    commits;
+  - instruct it never to call `stop_work`, `pause_work` or `start_work`: with the same
+    `client_session`, any of them would close or switch this conversation's work session. Only you
+    end or pause the work session, and only you decide that the work moves to another record;
+  - instruct it to tell you when a checkpoint answers `resume`, so that you start work again;
+  - instruct it never to send `confirmed` or `minutes`.
+
+  Keep records the subagent's calls as its own run within this conversation, beside the
+  conversation's run. It never reports the person's prompts: the person acts in this conversation.
+  It returns its result to you.
+- **A separate assistant session** (for example, a new session of your client started from this
+  one, a cloud session, or another conversation) is a conversation of its own: instruct it to
+  call `connection_status` itself, to send the `client_session` it receives on each of its calls,
+  and to open its own work session on its own record. It may send this conversation's
+  `client_session` as `parent_session`, which Keep records as a link only. Its assistant time is
+  its own, and it records no user time unless the person acts in it directly.
+- **No figure in a brief.** Never pass a figure of time or `usage` to a subagent or a
+  conversation that its client did not report; Keep calculates assistant time from the calls.
 
 ## Keeping the Keep plugin up to date
 

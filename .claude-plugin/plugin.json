@@ -1,8 +1,8 @@
 {
   "name": "keep",
   "displayName": "Keep",
-  "version": "3.5.1",
-  "description": "Your team and your AI assistants, in one shared workspace: the Keep connector and the Keep skill.",
+  "version": "3.6.0",
+  "description": "Your team and your AI assistants, in one shared workspace: the Keep connector and the Keep skills.",
   "author": {
     "name": "Reveriext Inc.",
     "url": "https://hykeep.app"

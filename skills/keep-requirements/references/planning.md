@@ -105,7 +105,7 @@ Required, a task with no time recorded against it cannot reach `done`: the serve
 move. At Ask, Keep requests the time and the move proceeds; under Simple, Done does not require
 time on the task, and time may be recorded on the project itself. That gate is task-only. Time
 otherwise goes on **any record**: a requirement's or a cycle's total is its own entries plus the
-time on the tasks that deliver it. See `time.md`.
+time on the tasks that deliver it. The `keep` skill names the skill that holds the rules of time.
 
 ## Do not
 

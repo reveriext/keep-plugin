@@ -9,7 +9,7 @@
 
 Every cycle has a `start_date`, an `end_date` and a `goal`. Statuses are `upcoming` →
 `active` → `closed`. If the thing you are describing has no dates, it is a **module**, not a
-cycle: see `records.md`.
+cycle: see `records.md` of the `keep` skill.
 
 ## Planning a cycle
 
@@ -23,7 +23,7 @@ A cycle is planned from its goal, its dates and the estimates of its tasks.
    `update_thread_detail` and `patch.estimate_hours`. The control `estimate_on_tasks` makes
    Keep request it when a task is planned into a cycle (Ask at the Standard level, under Person
    time tracking Advanced). Never estimate on the person's behalf.
-4. **Request a due date** for each active task, as `ways-of-working.md` states.
+4. **Request a due date** for each active task, as `ways-of-working.md` of the `keep` skill states.
 5. **Report the plan as Keep holds it**: the tasks, their order, their estimates and their due
    dates, and the tasks that have no estimate. Keep records no capacity: make no statement about
    whether the work fits the cycle, and file nothing about it.
@@ -80,7 +80,7 @@ finished moves to the next cycle with `manage_cycle_tasks`, adding it to that cy
 requires a reason and has no field for it: write the reason in a reply on the task
 (`reply_to_thread`), in one sentence that states why the work did not complete and where it
 went. A task that will not be done is canceled under the cancellation rule instead
-(`requirements.md`).
+(`ways-of-working.md` of the `keep` skill).
 
 ## A release and its deployment task
 

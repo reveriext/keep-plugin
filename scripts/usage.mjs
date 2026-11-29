@@ -70,6 +70,37 @@
 // Keep's address is the connector's own, read from the plugin's .mcp.json; a
 // redirect is never followed. The script prints nothing: no text Keep answers
 // reaches the assistant or the person through it. It always ends with exit 0.
+//
+// CODEX AND CURSOR (`--client codex`, `--client cursor`). The same script, the
+// same spool and the same address serve the hooks of Codex (hooks/codex.json,
+// named by the `com.openai` extension of plugin.json) and of Cursor
+// (hooks/cursor.json, named by .cursor-plugin/plugin.json). Each client's
+// hook input is first read into the events above (`normalize`):
+//
+//   - Codex runs `connection_status` as an `mcp_tool` hook at each prompt, and
+//     records its context in the session's rollout file as a developer message
+//     of the kind `hooks.additional_context`; the code is read only from such
+//     a message. Codex states the token counts of each model request in
+//     `PostModelRequest`, which become `usage` events; no transcript is read
+//     for them. `PermissionRequest` is a wait for the person, and `Interrupt`
+//     ends the turn.
+//   - Cursor runs command hooks only, so no hook of the plugin can call Keep.
+//     The code arrives in the answer of `connection_status` that the
+//     assistant calls, as the context of the session's start asks, and the
+//     script reads it only from Cursor's `afterMCPExecution` input for that
+//     tool, and only when Cursor states that the answer came from Keep's own
+//     address. Cursor waits for its hooks, so the script never sends while a
+//     hook runs: a detached process sends. Cursor states no token counts, and
+//     its `subagentStop` names no subagent: the end is matched to its start by
+//     the subagent's type and task, which stay on this computer as a hash.
+//     Cursor gives no data folder: the script keeps its files in
+//     CURSOR_DATA_DIR.
+//
+// Each session's state names its client (`client`), written by the session's
+// own hooks, and every request for the session states it (`client` in the
+// body), so that Keep records the run as that assistant's. The detached
+// sender and the sender of earlier sessions' spools read it from the state,
+// never from their own command line.
 
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -87,8 +118,23 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+/** The assistants whose hooks run this script, named by `--client`. */
+export const CLIENTS = ['claude-code', 'codex', 'cursor'];
+
+/** The client named on the command line; Claude Code when none is. */
+export function clientOf(argv) {
+  const at = argv.indexOf('--client');
+  const name = at >= 0 ? argv[at + 1] : null;
+  return CLIENTS.includes(name) ? name : 'claude-code';
+}
+
+/** Where the script keeps its files in Cursor, which gives a plugin no data
+ *  folder of its own. */
+export const CURSOR_DATA_DIR = join(homedir(), '.cursor', 'plugin-data', 'keep');
 
 /** The sentence that carries the report code in the hook's context. */
 export const CODE_RE =
@@ -249,41 +295,94 @@ export function latestCode(lines) {
   return latestCodeAndMode(lines).code;
 }
 
-/** The latest report code, and whether the token counts may be sent with it. */
-export function latestCodeAndMode(lines) {
-  let code = null;
-  let tokens = true;
-  // Whether the latest statement was that the project records no assistant
-  // time (null: no statement either way in these lines), and whether any was.
-  let timeOff = null;
-  let offSeen = false;
-  for (const line of lines) {
-    if (!line.includes('Keep report code')) continue;
-    const entry = parse(line);
-    const attachment = entry?.type === 'attachment' ? entry.attachment : null;
+/** The kind Codex gives, in its rollout file, to the context a hook adds. */
+export const CODEX_HOOK_CONTEXT = 'hooks.additional_context';
+
+/** The texts a prompt hook added to the session, from one transcript line:
+ *  Claude Code's attachment of the connection hook, or, in a Codex rollout, a
+ *  developer message's parts of the kind CODEX_HOOK_CONTEXT. Nothing else: a
+ *  prompt, a reply or a tool's output never carries a code. */
+function hookContextTexts(entry) {
+  if (entry?.type === 'attachment') {
+    const attachment = entry.attachment;
     if (
       !attachment ||
       attachment.type !== 'hook_additional_context' ||
       attachment.hookEvent !== 'UserPromptSubmit' ||
       !fromConnectionHook(attachment.hookName)
     ) {
-      continue;
+      return [];
     }
-    const content = Array.isArray(attachment.content) ? attachment.content : [attachment.content];
-    for (const text of content) {
-      const match = typeof text === 'string' ? text.match(CODE_RE) : null;
-      if (match) {
-        code = match[1];
-        tokens = !text.includes(TOKENS_NOT_RECORDED);
-        timeOff = false;
-      } else if (typeof text === 'string' && text.includes(TIME_NOT_RECORDED)) {
-        code = null;
-        timeOff = true;
-        offSeen = true;
-      }
+    return Array.isArray(attachment.content) ? attachment.content : [attachment.content];
+  }
+  if (entry?.type === 'response_item') {
+    const item = entry.payload;
+    if (item?.type !== 'message' || item.role !== 'developer' || !Array.isArray(item.content)) {
+      return [];
+    }
+    const kinds = item.internal_chat_message_metadata_passthrough?.content_item_kinds;
+    if (!Array.isArray(kinds)) return [];
+    return item.content
+      .filter((part, i) => kinds[i] === CODEX_HOOK_CONTEXT && part?.type === 'input_text')
+      .map((part) => part.text);
+  }
+  return [];
+}
+
+/** The latest report code in these texts, and whether the token counts may be
+ *  sent with it. */
+export function codeAndModeOf(texts) {
+  let code = null;
+  let tokens = true;
+  // Whether the latest statement was that the project records no assistant
+  // time (null: no statement either way in these texts), and whether any was.
+  let timeOff = null;
+  let offSeen = false;
+  for (const text of texts) {
+    const match = typeof text === 'string' ? text.match(CODE_RE) : null;
+    if (match) {
+      code = match[1];
+      tokens = !text.includes(TOKENS_NOT_RECORDED);
+      timeOff = false;
+    } else if (typeof text === 'string' && text.includes(TIME_NOT_RECORDED)) {
+      code = null;
+      timeOff = true;
+      offSeen = true;
     }
   }
   return { code, tokens, timeOff, offSeen };
+}
+
+/** The latest report code, and whether the token counts may be sent with it. */
+export function latestCodeAndMode(lines) {
+  const texts = [];
+  for (const line of lines) {
+    if (!line.includes('Keep report code')) continue;
+    texts.push(...hookContextTexts(parse(line)));
+  }
+  return codeAndModeOf(texts);
+}
+
+/** The texts of Keep's answer to `connection_status`, from Cursor's
+ *  `afterMCPExecution` input, or none: only for that tool, and only when
+ *  Cursor states that the answer came from Keep's own address (`origin`). */
+export function cursorConnectionAnswer(hook, origin) {
+  if (!origin || typeof hook?.tool_name !== 'string') return [];
+  if (!/(^|[^A-Za-z0-9_])connection_status$/.test(hook.tool_name)) return [];
+  let from;
+  try {
+    from = new URL(hook.mcp_server_url).origin;
+  } catch {
+    return [];
+  }
+  if (from !== origin) return [];
+  const answer = hook.result_json;
+  if (typeof answer === 'string') return [answer];
+  try {
+    return answer && typeof answer === 'object' ? [JSON.stringify(answer)] : [];
+  } catch {
+    return [];
+  }
 }
 
 const whole = (n) => (Number.isInteger(n) && n > 0 ? n : 0);
@@ -347,6 +446,9 @@ const emptyState = (sessionId = null) => ({
   spool: [],
   transcript: null,
   timeOff: false,
+  /** The assistant whose hooks write this session (`--client`); null in a
+   *  state written before the client was recorded. */
+  client: null,
 });
 
 export function statePath(dataDir, sessionId) {
@@ -644,7 +746,13 @@ function prepareState(dataDir, sessionId, now) {
 function refreshCode(state, main, now, { atPrompt = false } = {}) {
   if (!main) return;
   const read = readNewLines(main, state.codeOffset ?? 0);
-  const { code, tokens, timeOff, offSeen } = latestCodeAndMode(read.lines);
+  applyCode(state, latestCodeAndMode(read.lines), now, { atPrompt });
+  state.codeOffset = read.next;
+}
+
+/** Apply what Keep stated about the session's code: a new code, or that the
+ *  session's project records no assistant time. */
+function applyCode(state, { code, tokens, timeOff, offSeen }, now, { atPrompt = false } = {}) {
   // Any Off statement discards what was saved before it, even when a code
   // follows it in the same lines.
   if (offSeen) stopForTimeOff(state);
@@ -666,7 +774,6 @@ function refreshCode(state, main, now, { atPrompt = false } = {}) {
       state.timeOff = false;
     }
   }
-  state.codeOffset = read.next;
 }
 
 /** Keep states that the session's project records no assistant time: the code
@@ -722,10 +829,17 @@ function pruneFiles(state, now) {
 
 /* ─────────────────────────── sending ─────────────────────────── */
 
-/** Keep's address for the session's events, beside the connector's own. */
+/** Keep's address for the session's events, beside the connector's own: from
+ *  the plugin's .mcp.json, or, in the Cursor package, which carries none, from
+ *  its mcp.json. */
 export function endpointFrom(pluginRoot) {
   try {
-    const config = JSON.parse(readFileSync(join(pluginRoot, '.mcp.json'), 'utf8'));
+    let config;
+    try {
+      config = JSON.parse(readFileSync(join(pluginRoot, '.mcp.json'), 'utf8'));
+    } catch {
+      config = JSON.parse(readFileSync(join(pluginRoot, 'mcp.json'), 'utf8'));
+    }
     const url = new URL(config?.mcpServers?.keep?.url);
     const local = url.hostname === 'localhost' || url.hostname.endsWith('.localhost');
     if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) return null;
@@ -735,13 +849,23 @@ export function endpointFrom(pluginRoot) {
   }
 }
 
+/** The body's fields other than the events: the session, its code and, when
+ *  the state names it, the client. */
+export function batchHead(sessionId, code, client = null) {
+  return CLIENTS.includes(client)
+    ? { session_id: sessionId, code, client }
+    : { session_id: sessionId, code };
+}
+
 /** The body of one request: the oldest events of the spool, at most `max` of
  *  them and BATCH_MAX_BYTES in all. An event that alone passes the limit is
  *  returned in `oversized`, never sent. */
-export function buildBatch(spool, sessionId, code, max = BATCH_MAX) {
+export function buildBatch(spool, sessionId, code, max = BATCH_MAX, client = null) {
   const ordered = [...spool].sort((a, b) => a.seq - b.seq);
   const events = [];
-  const head = Buffer.byteLength(JSON.stringify({ session_id: sessionId, code, events: [] }));
+  const head = Buffer.byteLength(
+    JSON.stringify({ ...batchHead(sessionId, code, client), events: [] }),
+  );
   let size = head;
   for (const e of ordered) {
     if (events.length >= max) break;
@@ -837,10 +961,15 @@ export async function flush(file, sessionId, { endpoint, fetchImpl, now, budgetM
       if (remaining <= 200) return;
       let batch = null;
       let code = null;
+      let client = null;
       withState(file, sessionId, now, (state) => {
         state.flushAt = now;
         if (!state.code || now < (state.retryAt ?? 0)) return;
-        const built = buildBatch(state.spool, sessionId, state.code, limit);
+        client = state.client ?? null;
+        // An event older than EVENT_MAX_AGE_MS is never sent: bound the spool
+        // before the batch is built, since withState bounds it only after.
+        boundSpool(state, now);
+        const built = buildBatch(state.spool, sessionId, state.code, limit, client);
         if (built.oversized) {
           state.spool = state.spool.filter((e) => e.id !== built.oversized);
           batch = [];
@@ -859,7 +988,7 @@ export async function flush(file, sessionId, { endpoint, fetchImpl, now, budgetM
         response = await fetchImpl(endpoint, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ session_id: sessionId, code, events: batch }),
+          body: JSON.stringify({ ...batchHead(sessionId, code, client), events: batch }),
           // Keep's address is the only one the reports go to: never followed.
           redirect: 'error',
           signal: AbortSignal.timeout(Math.min(REQUEST_TIMEOUT_MS, remaining)),
@@ -974,17 +1103,200 @@ export function activeStampPath(dataDir, sessionId) {
   return join(dataDir, 'usage', `active-${sessionId}`);
 }
 
+/* ─────────────────────────── the clients ─────────────────────────── */
+
+/** Cursor's hook events, and the events of this script they are read as. */
+const CURSOR_EVENTS = {
+  sessionStart: 'SessionStart',
+  beforeSubmitPrompt: 'UserPromptSubmit',
+  postToolUse: 'PostToolUse',
+  afterAgentResponse: 'AgentResponse',
+  stop: 'Stop',
+  subagentStart: 'SubagentStart',
+  subagentStop: 'SubagentStop',
+  sessionEnd: 'SessionEnd',
+  afterMCPExecution: 'McpResult',
+};
+
+const text200 = (value) => (typeof value === 'string' && value ? value.slice(0, 200) : '');
+
+/** The key that matches a Cursor subagent's end to its start: a hash of its
+ *  type and its task, which never leaves this computer. */
+export function cursorPairKey(raw) {
+  const type = typeof raw?.subagent_type === 'string' ? raw.subagent_type : '';
+  const task = typeof raw?.task === 'string' ? raw.task : '';
+  return hash(`${type}\n${task}`).slice(0, 32);
+}
+
+/** A hook's input, read as Claude Code's: Claude Code's and Codex's as they
+ *  are (Codex uses the same events and fields), Cursor's mapped field by
+ *  field. Null for an event the script does not use. */
+export function normalize(raw, client) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (client !== 'cursor') return raw;
+  const name = CURSOR_EVENTS[raw.hook_event_name];
+  if (!name) return null;
+  // The conversation is the session: `sessionStart` states that its
+  // `session_id` is the `conversation_id` every other hook carries.
+  const session = text200(raw.conversation_id) || text200(raw.session_id);
+  // A Cursor transcript is never read: Cursor's code arrives with Keep's
+  // answer (McpResult), and Cursor states no token counts.
+  const hook = { hook_event_name: name, session_id: session, transcript_path: null };
+  switch (name) {
+    case 'PostToolUse':
+      hook.tool_name = raw.tool_name;
+      break;
+    case 'AgentResponse':
+      hook.last_assistant_message = raw.text;
+      break;
+    case 'SubagentStart':
+      // The subagent's own session is its parent's.
+      hook.session_id = text200(raw.parent_conversation_id) || session;
+      hook.agent_id = raw.subagent_id;
+      hook.agent_type = raw.subagent_type;
+      hook.pair = cursorPairKey(raw);
+      break;
+    case 'SubagentStop':
+      hook.pair = cursorPairKey(raw);
+      break;
+    case 'McpResult':
+      hook.tool_name = raw.tool_name;
+      hook.mcp_server_url = raw.mcp_server_url;
+      hook.result_json = raw.result_json;
+      break;
+    default:
+      break;
+  }
+  return hook;
+}
+
+/** The folder of Cursor subagents started and not yet ended, one file each. */
+function pairsDir(dataDir) {
+  return join(dataDir, 'usage', 'cursor-subagents');
+}
+
+/** Remember a Cursor subagent's start: its session and its identifier, under
+ *  the key of its type and task. */
+function rememberSubagent(dataDir, pair, sessionId, agentId, now) {
+  try {
+    const dir = pairsDir(dataDir);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const path = join(dir, `${pair}-${uuidv7(now)}.json`);
+    writeFileSync(`${path}.tmp`, JSON.stringify({ session: sessionId, agent: agentId }), {
+      mode: 0o600,
+    });
+    renameSync(`${path}.tmp`, path);
+  } catch {
+    // The subagent's end is then not reported; its time ends with the session's.
+  }
+}
+
+/** How long a Cursor subagent's start waits for its end. An older start is
+ *  removed and never matched, so that a later session's subagent with the
+ *  same type and task is never reported into the earlier session. */
+export const SUBAGENT_PAIR_MAX_AGE_MS = 24 * 3_600_000;
+
+/** The instant in a start file's name: its UUIDv7's first 48 bits. */
+function startedAtOf(name, pair) {
+  const hex = name
+    .slice(pair.length + 1)
+    .replaceAll('-', '')
+    .slice(0, 12);
+  const ms = Number.parseInt(hex, 16);
+  return /^[0-9a-f]{12}$/.test(hex) && Number.isSafeInteger(ms) ? ms : null;
+}
+
+/** Remove every Cursor subagent start older than SUBAGENT_PAIR_MAX_AGE_MS, of
+ *  any key, and a claim or a temporary file a stopped run left once it is as
+ *  old. Runs at each Cursor session start, subagent start and subagent end.
+ *  Returns the names of the starts that remain, in order. */
+export function expireSubagents(dataDir, now = Date.now()) {
+  const dir = pairsDir(dataDir);
+  let names;
+  try {
+    names = readdirSync(dir).sort();
+  } catch {
+    return [];
+  }
+  const live = [];
+  for (const name of names) {
+    const key = name.slice(0, 32);
+    const at = name.endsWith('.json') ? startedAtOf(name, key) : null;
+    if (at === null || now - at > SUBAGENT_PAIR_MAX_AGE_MS) {
+      // Expired, or a claim or a temporary file a stopped run left: removed once old.
+      const path = join(dir, name);
+      try {
+        if (at !== null || now - statSync(path).mtimeMs > SUBAGENT_PAIR_MAX_AGE_MS) {
+          rmSync(path, { force: true });
+        }
+      } catch {
+        // Already gone.
+      }
+      continue;
+    }
+    live.push(name);
+  }
+  return live;
+}
+
+/** The session and identifier of the earliest Cursor subagent started under
+ *  this key within SUBAGENT_PAIR_MAX_AGE_MS and not yet ended, claimed by this
+ *  run alone, or null. Every start older than that, of any key, is removed. */
+export function claimSubagent(dataDir, pair, now = Date.now()) {
+  const dir = pairsDir(dataDir);
+  const live = expireSubagents(dataDir, now).filter(
+    (name) => name.slice(0, 32) === pair && name[32] === '-',
+  );
+  for (const name of live) {
+    const path = join(dir, name);
+    const claimed = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.claimed`;
+    try {
+      // Only one process can move the file: that one reports the end.
+      renameSync(path, claimed);
+    } catch {
+      continue;
+    }
+    try {
+      const entry = JSON.parse(readFileSync(claimed, 'utf8'));
+      if (typeof entry?.session === 'string' && typeof entry?.agent === 'string') return entry;
+    } catch {
+      // Unreadable: the next one.
+    } finally {
+      rmSync(claimed, { force: true });
+    }
+  }
+  return null;
+}
+
+/** The token counts of one Codex model request (`PostModelRequest`), in Keep's
+ *  fields: `input_tokens` counts the input not read from the cache, since
+ *  Codex's own count includes the cached input. */
+export function codexTokens(usage) {
+  if (!usage || typeof usage !== 'object') return null;
+  const cached = whole(usage.cached_input_tokens);
+  const row = {
+    input_tokens: Math.max(0, whole(usage.input_tokens) - cached),
+    output_tokens: whole(usage.output_tokens),
+    cache_read_tokens: cached,
+  };
+  return Object.values(row).some((n) => n > 0) ? row : null;
+}
+
 /* ─────────────────────────── one run ─────────────────────────── */
 
-/** The events one hook saves, as [event, args] pairs, and whether it sends. */
-function eventsOf(hook, state, now) {
+/** The events one hook saves, as [event, args] pairs, and whether it sends.
+ *  `tokens` names a transcript to read token counts from (Claude Code only). */
+function eventsOf(hook, state, now, client = 'claude-code') {
   const name = hook.hook_event_name;
   const at = iso(now);
+  const transcripts = client === 'claude-code';
   switch (name) {
     case 'UserPromptSubmit':
       return { events: [['person_prompt', {}]], send: true };
     case 'PostToolUse': {
-      if (hook.tool_name === 'AskUserQuestion') {
+      // An answer is reported from Claude Code's question dialog only: no other
+      // assistant's tool is known to be it.
+      if (client === 'claude-code' && hook.tool_name === 'AskUserQuestion') {
         state.activeAt = now;
         return {
           events: [
@@ -1015,17 +1327,50 @@ function eventsOf(hook, state, now) {
       return { events, send: now - (state.flushAt ?? 0) >= FLUSH_EVERY_MS };
     }
     case 'Notification':
-      // A wait for the person: the next tool call states its end at once.
+    case 'PermissionRequest':
+      // A wait for the person (Codex: an approval it requests): the next tool
+      // call states its end at once. The request's tool and input are never sent.
       state.activeAt = 0;
       return { events: [['awaiting_person', { at }]], send: true };
     case 'Stop': {
       const events = [['turn_end', {}]];
       const words = wordCount(hook.last_assistant_message);
       if (words !== null) events.push(['usage', { output_words: words, at }]);
-      return { events, send: true, tokens: { path: hook.transcript_path, agent: null } };
+      return {
+        events,
+        send: true,
+        tokens: transcripts ? { path: hook.transcript_path, agent: null } : null,
+      };
+    }
+    case 'Interrupt':
+      // Codex: the person interrupted the turn, which ends it. Saved only: the
+      // hook's time is short, and the next prompt sends.
+      return { events: [['turn_end', {}]], send: false };
+    case 'AgentResponse': {
+      // Cursor: the words of a reply, counted here; the reply is never sent.
+      const words = wordCount(hook.last_assistant_message);
+      return {
+        events: words === null ? [] : [['usage', { output_words: words, at }]],
+        send: false,
+      };
+    }
+    case 'PostModelRequest': {
+      // Codex: the token counts of one model request, as Codex states them.
+      // Without a code, or while the project does not accept them, none are
+      // saved, as none are read from a transcript then.
+      const tokens = codexTokens(hook.token_usage);
+      const model = typeof hook.model === 'string' ? hook.model.trim().slice(0, 120) : '';
+      if (!tokens || !model || !state.code || state.tokens === false) {
+        return { events: [], send: false };
+      }
+      const args = { model };
+      const agent = text200(hook.agent_id);
+      if (agent) args.agent_id = agent;
+      for (const f of TOKEN_FIELDS) if (tokens[f] > 0) args[f] = tokens[f];
+      return { events: [['usage', args]], send: false };
     }
     case 'SubagentStart': {
-      const agent = typeof hook.agent_id === 'string' ? hook.agent_id.slice(0, 200) : '';
+      const agent = text200(hook.agent_id);
       if (!agent) return { events: [], send: false };
       const args = { agent_id: agent };
       if (typeof hook.agent_type === 'string' && hook.agent_type) {
@@ -1034,12 +1379,12 @@ function eventsOf(hook, state, now) {
       return { events: [['subagent_start', args]], send: false };
     }
     case 'SubagentStop': {
-      const agent = typeof hook.agent_id === 'string' ? hook.agent_id.slice(0, 200) : '';
+      const agent = text200(hook.agent_id);
       if (!agent) return { events: [], send: true };
       return {
         events: [['subagent_end', { agent_id: agent }]],
         send: true,
-        tokens: { path: hook.agent_transcript_path, agent },
+        tokens: transcripts ? { path: hook.agent_transcript_path, agent } : null,
       };
     }
     case 'SessionEnd':
@@ -1048,12 +1393,25 @@ function eventsOf(hook, state, now) {
       return {
         events: [['session_end', {}]],
         send: false,
-        tokens: { path: hook.transcript_path, agent: null },
+        tokens: transcripts ? { path: hook.transcript_path, agent: null } : null,
       };
     case 'SessionStart':
       return { events: [], send: true };
+    case 'McpResult':
+      // Cursor: Keep's answer to `connection_status`, which may carry the
+      // session's code; read in `run`. A new code is used at once.
+      return { events: [], send: true };
     default:
       return { events: [], send: false };
+  }
+}
+
+/** Keep's origin, from the address the reports go to, or null. */
+function originOf(endpoint) {
+  try {
+    return endpoint ? new URL(endpoint).origin : null;
+  } catch {
+    return null;
   }
 }
 
@@ -1061,34 +1419,63 @@ export async function run({
   input,
   dataDir,
   pluginRoot,
+  client = 'claude-code',
   fetchImpl = fetch,
   now = Date.now(),
   spawnImpl = spawn,
   budgetMs = FLUSH_BUDGET_MS,
 }) {
-  let hook;
+  let raw;
   try {
-    hook = JSON.parse(input);
+    raw = JSON.parse(input);
   } catch {
     return;
   }
-  if (!hook || typeof hook !== 'object' || !dataDir) return;
+  if (!dataDir) return;
+  let hook = normalize(raw, client);
+  if (!hook || typeof hook !== 'object') return;
+  const endpoint = pluginRoot ? endpointFrom(pluginRoot) : null;
+
+  // A Cursor subagent's start that has not ended within a day is removed at
+  // the next session start or subagent start, as at a subagent's end.
+  if (
+    client === 'cursor' &&
+    (hook.hook_event_name === 'SessionStart' || hook.hook_event_name === 'SubagentStart')
+  ) {
+    expireSubagents(dataDir, now);
+  }
+
+  // Cursor's subagent: its end is matched to its start here, before the
+  // session is known, since the end names neither.
+  if (client === 'cursor' && hook.hook_event_name === 'SubagentStop') {
+    const started = hook.pair ? claimSubagent(dataDir, hook.pair, now) : null;
+    if (!started) return;
+    hook = { ...hook, session_id: started.session, agent_id: started.agent };
+  }
+
   const sessionId = hook.session_id;
   if (typeof sessionId !== 'string' || !SESSION_RE.test(sessionId)) return;
   const event = hook.hook_event_name;
   const main = typeof hook.transcript_path === 'string' ? hook.transcript_path : null;
   if (!prepareState(dataDir, sessionId, now)) return;
   const file = statePath(dataDir, sessionId);
-  const endpoint = pluginRoot ? endpointFrom(pluginRoot) : null;
+  if (client === 'cursor' && event === 'SubagentStart') {
+    const agent = text200(hook.agent_id);
+    if (agent && hook.pair) rememberSubagent(dataDir, hook.pair, sessionId, agent, now);
+  }
 
   // 1. SAVE FIRST: the run's events, the session's code and, at the end of a
   // reply or of a subagent, its token counts with the transcript's new reading
   // position, all in one atomic write.
   let plan = null;
   const state = withState(file, sessionId, now, (s) => {
+    s.client = client;
     if (main) s.transcript = main.slice(0, 4096);
     refreshCode(s, main, now, { atPrompt: event === 'UserPromptSubmit' });
-    plan = eventsOf(hook, s, now);
+    if (event === 'McpResult') {
+      applyCode(s, codeAndModeOf(cursorConnectionAnswer(hook, originOf(endpoint))), now);
+    }
+    plan = eventsOf(hook, s, now, client);
     for (const [name, args] of plan.events) addEvent(s, name, args, now);
     if (plan.tokens) {
       addTokenEvents(s, plan.tokens.path, plan.tokens.agent, now, {
@@ -1098,7 +1485,7 @@ export async function run({
   });
   if (!state) {
     // Another run holds the state: the events are saved without the lock.
-    plan = eventsOf(hook, loadState(file, now), now);
+    plan = eventsOf(hook, loadState(file, now), now, client);
     saveToInbox(file, plan.events, now);
   }
   if (event === 'PostToolUse') {
@@ -1111,6 +1498,7 @@ export async function run({
     }
   } else if (
     event === 'Notification' ||
+    event === 'PermissionRequest' ||
     (event === 'PreToolUse' && WAIT_TOOLS.has(hook.tool_name))
   ) {
     rmSync(activeStampPath(dataDir, sessionId), { force: true });
@@ -1119,6 +1507,17 @@ export async function run({
   // 2. THEN SEND.
   if (event === 'SessionEnd') {
     startDetachedFlush(sessionId, { dataDir, pluginRoot, spawnImpl });
+    return;
+  }
+  if (plan?.send && client === 'cursor') {
+    // Cursor waits for its hooks: a detached process sends, so that no prompt,
+    // tool call or reply waits on Keep.
+    startDetachedFlush(sessionId, {
+      dataDir,
+      pluginRoot,
+      spawnImpl,
+      leftovers: event === 'SessionStart',
+    });
     return;
   }
   if (plan?.send) {
@@ -1132,13 +1531,14 @@ export async function run({
   }
 }
 
-/** Start a process, detached from Claude Code, that sends the session's spool
- *  after the session has ended, so that the exit never waits on Keep. */
-function startDetachedFlush(sessionId, { dataDir, pluginRoot, spawnImpl }) {
+/** Start a process, detached from the assistant, that sends the session's
+ *  spool (and, with `leftovers`, what earlier sessions left), so that the
+ *  session's exit, or a Cursor hook, never waits on Keep. */
+function startDetachedFlush(sessionId, { dataDir, pluginRoot, spawnImpl, leftovers = false }) {
   try {
     const child = spawnImpl(
       process.execPath,
-      [fileURLToPath(import.meta.url), '--flush', sessionId],
+      [fileURLToPath(import.meta.url), '--flush', sessionId, ...(leftovers ? ['--leftovers'] : [])],
       {
         detached: true,
         stdio: 'ignore',
@@ -1152,30 +1552,63 @@ function startDetachedFlush(sessionId, { dataDir, pluginRoot, spawnImpl }) {
   }
 }
 
-/** The detached process: send one session's spool. */
-export async function runFlush({ sessionId, dataDir, pluginRoot, fetchImpl = fetch, now }) {
+/** The detached process: send one session's spool, and with `leftovers` first
+ *  the spools that earlier sessions left. */
+export async function runFlush({
+  sessionId,
+  dataDir,
+  pluginRoot,
+  fetchImpl = fetch,
+  now,
+  leftovers = false,
+}) {
   if (!dataDir || typeof sessionId !== 'string' || !SESSION_RE.test(sessionId)) return;
   const file = statePath(dataDir, sessionId);
-  if (!existsSync(file)) return;
   const endpoint = pluginRoot ? endpointFrom(pluginRoot) : null;
+  const at = now ?? Date.now();
+  const started = Date.now();
+  if (leftovers) {
+    await flushLeftovers(dataDir, file, {
+      endpoint,
+      fetchImpl,
+      now: at,
+      budgetMs: DETACHED_BUDGET_MS / 2,
+    });
+  }
+  if (!existsSync(file)) return;
   await flush(file, sessionId, {
     endpoint,
     fetchImpl,
-    now: now ?? Date.now(),
-    budgetMs: DETACHED_BUDGET_MS,
+    now: at,
+    budgetMs: DETACHED_BUDGET_MS - (Date.now() - started),
   });
 }
 
 async function main() {
-  const dataDir = process.env.CLAUDE_PLUGIN_DATA || '';
-  const pluginRoot = process.env.CLAUDE_PLUGIN_ROOT || '';
+  const client = clientOf(process.argv);
+  // Claude Code names its folders CLAUDE_PLUGIN_*; Codex sets those too, beside
+  // its own PLUGIN_*; Cursor names only the plugin's folder.
+  const pluginRoot =
+    process.env.CLAUDE_PLUGIN_ROOT ||
+    process.env.PLUGIN_ROOT ||
+    process.env.CURSOR_PLUGIN_ROOT ||
+    '';
+  const dataDir =
+    process.env.CLAUDE_PLUGIN_DATA ||
+    process.env.PLUGIN_DATA ||
+    (client === 'cursor' ? CURSOR_DATA_DIR : '');
   if (process.argv[2] === '--flush') {
-    await runFlush({ sessionId: process.argv[3], dataDir, pluginRoot });
+    await runFlush({
+      sessionId: process.argv[3],
+      dataDir,
+      pluginRoot,
+      leftovers: process.argv.includes('--leftovers'),
+    });
     return;
   }
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
-  await run({ input: Buffer.concat(chunks).toString('utf8'), dataDir, pluginRoot });
+  await run({ input: Buffer.concat(chunks).toString('utf8'), dataDir, pluginRoot, client });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

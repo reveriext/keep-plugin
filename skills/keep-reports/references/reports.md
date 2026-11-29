@@ -65,8 +65,8 @@ each section, under its `key`), `notes` and `link`.
 
 Write in a formal register: complete, neutral sentences, no contractions, no exclamation
 marks, and Keep's own terms ("period", "Delivered", "Summary", "Details", "user time"). The
-Time report shows user time, including time awaiting confirmation. It does not include
-assistant time.
+Time report shows user time, including the person's own time awaiting confirmation; another
+person's time is included once it is confirmed or settled. It does not include assistant time.
 
 ## Refusals
 
@@ -76,8 +76,8 @@ Present each refusal in Keep's words. Do not build the report from other tools i
   managers. Your own time is on the Time page." State it, then offer the person their own
   time on the project, which `list_time_entries` returns.
 - **A customer** is refused. State the refusal and offer no report.
-- **The Time report on a plan without "Time reports and exports"**: the refusal names the
-  feature and the plan that includes it. State it as returned.
+- **The Time report on a plan without "The Time report and a project's time files"**: the
+  refusal names the feature and the plan that includes it. State it as returned.
 - **A project that records no time** (Person time tracking and Assistant time tracking both
   Off) and has no recorded time: the answer holds no figures and the note "This project
   records no time. Person time tracking and Assistant time tracking are Off." State the note,

@@ -11,7 +11,7 @@ A connection in Code Mode has a short tool list:
   write tools, with their fields.
 - `request_form`: asks the person, as in every mode.
 - One tool that records the assistant's activity. Call it directly, never in a script and
-  never through `use_tool`, and only as `time.md` states for the person's prompts.
+  never through `use_tool`, and only as the `keep-time` skill states for the person's prompts.
 
 `code` and `use_tool` both take `workspace`. A call inside a script works in that
 workspace unless its own arguments name another.
@@ -88,6 +88,11 @@ member is refused, and the run waits for a project manager in Keep's Queue.
 - No network. A script reaches Keep through `keep.<tool>` and nothing else.
 - If a script fails, its answer says what failed and lists the calls it made. A call Keep
   refused throws an error carrying the refusal. Read it, then correct the script.
+- If a call was not made because "Keep cannot verify the request limit at present", wait for
+  the interval that the error states, then run the script once more, unchanged, because a script
+  only reads records. A `use_tool` call refused in the same way created or modified no record, and is repeated once after
+  the same interval. On a second such refusal, stop and state Keep's sentence to the person
+  ([connection.md](connection.md)).
 
 ## Every call is an ordinary Keep call
 

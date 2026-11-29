@@ -6,7 +6,7 @@ separate: tasks are opened against it.
 
 Requirements only exist in a project that has them enabled. If a call refuses with
 `requirements_disabled`, a project manager enables them under **Project configuration → Delivery
-standards**; the feature is one-way (see `ways-of-working.md`).
+standards**; the feature is one-way (see `ways-of-working.md` of the `keep` skill).
 
 ## 1. Requirement first
 
@@ -78,7 +78,7 @@ Three verbs, and they are three different acts. Choose deliberately:
 | moving its status | `transition_thread` | no |
 | accepting a change request | `apply_change_request` | yes |
 
-`amend_requirement` **requires** `summary` and it becomes the line in the Versions rail. Send the `updated_at` you read as `expected_updated_at` on `amend_requirement` and on `apply_change_request` (the requirement's, not the change request's), and on `update_requirement` when it changes the title, the statement or the acceptance criteria: Keep refuses an amendment of a field that another person changed after you read it ([records.md](records.md)).
+`amend_requirement` **requires** `summary` and it becomes the line in the Versions rail. Send the `updated_at` you read as `expected_updated_at` on `amend_requirement` and on `apply_change_request` (the requirement's, not the change request's), and on `update_requirement` when it changes the title, the statement or the acceptance criteria: Keep refuses an amendment of a field that another person changed after you read it (`records.md` of the `keep` skill).
 Write the reason, not a restatement of the diff: *"Narrowed to managers only, per Dana on
 the 3rd"*, not *"changed body"*.
 
@@ -121,7 +121,7 @@ If an application fails, nothing was saved and the CR is still open: apply it ag
 - `module_id`: the part of the product it belongs to. Left out, an enhancement or a change
   request takes its parent requirement's module; otherwise the requirement is created
   unfiled and the answer carries `module_ask` (a question for the person: never choose for
-  them) or `module_note` (the project has no modules: say so once). See `records.md`.
+  them) or `module_note` (the project has no modules: say so once). See `records.md` of the `keep` skill.
 - `target_cycle_id`: the release it is aimed at.
 - `link_threads { relation: "blocked_by" }`: a dependency. An open blocker warns on
   `in_progress`; it does not refuse.
@@ -154,7 +154,7 @@ are agreed:
    reviewed on its own. Each is `open_task` with `requirement_id`; the task takes the
    requirement's module unless the person names another.
 2. **Place each task in the plan** with `parent_cycle_id` and `position` (or later with
-   `manage_cycle_tasks`, in `cycles-and-releases.md`), and record the due date the person gives.
+   `manage_cycle_tasks`, in the skill that the `keep` skill names for cycles), and record the due date the person gives.
 3. **Record the order of dependency**: a task that cannot start before another is linked with
    `link_threads { relation: "blocked_by" }`.
 4. **Record the design choices** with `record_decision`, and link each specification or design

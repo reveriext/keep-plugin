@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "sh \"$CURSOR_PLUGIN_ROOT/scripts/session-check.sh\" cursor",
+        "timeout": 3
+      },
+      {
+        "command": "node \"$CURSOR_PLUGIN_ROOT/scripts/usage.mjs\" --client cursor",
+        "timeout": 5
+      }
+    ],
+    "beforeSubmitPrompt": [
+      {
+        "command": "node \"$CURSOR_PLUGIN_ROOT/scripts/usage.mjs\" --client cursor",
+        "timeout": 5
+      }
+    ],
+    "postToolUse": [
+      {
+        "command": "sh \"$CURSOR_PLUGIN_ROOT/scripts/active.sh\" --client cursor",
+        "timeout": 5
+      }
+    ],
+    "afterMCPExecution": [
+      {
+        "matcher": "connection_status",
+        "command": "node \"$CURSOR_PLUGIN_ROOT/scripts/usage.mjs\" --client cursor",
+        "timeout": 5
+      }
+    ],
+    "afterAgentResponse": [
+      {
+        "command": "node \"$CURSOR_PLUGIN_ROOT/scripts/usage.mjs\" --client cursor",
+        "timeout": 5
+      }
+    ],
+    "stop": [
+      {
+        "command": "node \"$CURSOR_PLUGIN_ROOT/scripts/usage.mjs\" --client cursor",
+        "timeout": 5
+      }
+    ],
+    "subagentStart": [
+      {
+        "command": "printf '%s\\n' '{\"permission\":\"allow\"}'; node \"$CURSOR_PLUGIN_ROOT/scripts/usage.mjs\" --client cursor",
+        "timeout": 5
+      }
+    ],
+    "subagentStop": [
+      {
+        "command": "node \"$CURSOR_PLUGIN_ROOT/scripts/usage.mjs\" --client cursor",
+        "timeout": 5
+      }
+    ],
+    "sessionEnd": [
+      {
+        "command": "node \"$CURSOR_PLUGIN_ROOT/scripts/usage.mjs\" --client cursor",
+        "timeout": 5
+      }
+    ]
+  }
+}

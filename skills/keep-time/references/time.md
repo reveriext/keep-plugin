@@ -58,7 +58,7 @@ get_work_session { thread_id? }
 - **`client_label`** is how your client is named on the record ("Cursor", "Codex"), up to
   40 characters. Optional. `client_session` is the conversation's identifier: the one
   `connection_status` returns, or the one the Keep plugin gives you
-  ([connection.md](connection.md)). Send it on this call and on every other Keep call. With
+  (`connection.md` of the `keep` skill). Send it on this call and on every other Keep call. With
   it, starting a second record closes the first, and the assistant time is recorded on the
   record in focus. Without it, `start_work` returns one: send that one from then on.
 - **`checkpoint_work`** is quiet: it adds a line to the record's activity and grows the
@@ -82,17 +82,16 @@ get_work_session { thread_id? }
 `checkpoint_work`, `pause_work` and `stop_work` take an optional `usage`:
 
 ```
-usage { model, input_tokens, output_tokens, cache_tokens, user_active_seconds }
+usage { model, input_tokens, output_tokens, cache_tokens }
 ```
 
 - Pass it **when your client exposes these figures**, for the work since your last
-  report: the model, the token counts, and the seconds the person was actively engaged.
-  Send only the fields you have; every field is optional.
+  report: the model and the token counts. Send only the fields you have; every field is
+  optional. Keep does not ask for the time the person was active.
 - **When the Keep plugin sends the token counts of your session**, you are told so at the
   first prompt. Then do not send `usage`: the figures would be counted twice.
-- **Never invent figures.** Do not estimate tokens from the length of the conversation, and
-  do not round a guess into `user_active_seconds`. A client that reports nothing is
-  recorded as "Tokens not reported", which is correct.
+- **Never invent figures.** Do not estimate tokens from the length of the conversation. A
+  client that reports nothing is recorded as "Tokens not reported", which is correct.
 - Tokens are recorded as indicative, for reference only. They are kept separately from
   time, are never added to it and are never priced.
 
@@ -102,8 +101,10 @@ usage { model, input_tokens, output_tokens, cache_tokens, user_active_seconds }
 focus. Keep calculates it in one of two ways, and the record states which:
 
 - **Measured by the Keep plugin**: in a client where the Keep plugin reports the session's
-  activity (Claude Code, except in the Code tab of the Claude desktop application), each turn from
-  the person's prompt to the end of your reply is counted in full, up to a limit per turn,
+  activity (Claude Code, except in the Code tab of the Claude desktop application; Codex, once
+  the person has trusted the plugin's reporting; Cursor, with the Keep plugin installed, once you
+  have made the connection_status call its instruction asks for), each
+  turn from the person's prompt to the end of your reply is counted in full, up to a limit per turn,
   and each subagent's work is counted as its own run on the same record. Once the session
   is associated with its project, Keep records its time for that project from the first
   turn, whether or not a record is in focus. Work before a record is in focus is attributed
@@ -119,7 +120,8 @@ focus. Keep calculates it in one of two ways, and the record states which:
 
 **User time** is suggested from the person's own acts during the session: prompts, answers
 to your questions, approvals, answered forms, reviews and meetings. The Keep plugin reports
-when the person prompts or answers, never what they wrote. In a session associated with its
+when the person prompts and, in Claude Code, answers your question, never what they
+wrote. In a session associated with its
 project, the person's acts that reached no record are suggested as one entry on the
 project. A session in which the person did not act suggests no user time; only the assistant
 time is recorded. User time is only suggested: it awaits the person's decision in My time ›
@@ -182,6 +184,14 @@ record_agent_activity { event: "person_prompt", session_id }
 - **Once in each turn in which the person wrote to you**, at the start of the turn, before any
   other Keep call of that turn. Make no such call in a turn that you, a schedule or another
   conversation started, and never from a subagent.
+- **The answer `answer_pending`** (`accepted: true`, `held: true`) means that Keep holds the
+  report; it is not a failure. Keep records it as the person's own act once a work session of this
+  conversation is open, or once the conversation is associated with a project by `start_work`,
+  unless Person time tracking is Off for that project. With `awaiting: "work_session"`, the
+  workspace has answered that it knows no project of the conversation: start or resume the work
+  session on the record of the work in this turn. Do not rely on `awaiting` alone: keep a work
+  session open while you work. A report that no work session and no project of the conversation
+  receives within 60 minutes is deleted unrecorded.
 - **Send nothing of what the person wrote:** no words of the prompt, no summary and no length.
   Send only the fields above. Keep retains only the time of the prompt, the workspace to which
   it is reported, the conversation's identifier and the connection under which it was received,
@@ -202,32 +212,48 @@ record_agent_activity { event: "person_prompt", session_id }
 
 ### Subagents, and conversations you start
 
-- **A subagent** works inside this conversation. In its brief, give it this conversation's
-  `client_session` and a `client_agent` label that names its role (for example `reviewer`:
-  letters, digits and `-`, `_`, `.` or `:`, up to 64 characters), and instruct it to send both on
-  each Keep call it makes. Keep records the subagent's calls as its own assistant run, beside
-  the conversation's. A subagent does not call `start_work`, `pause_work` or `stop_work`: with
-  the same `client_session`, a second record started would close the conversation's work
-  session. It returns its commits and its result to you, and you record them with
-  `checkpoint_work`. A subagent records no user time; the person acts in the conversation.
-- **A conversation that you start** (for example, an additional session or a cloud session of
-  your client) is a conversation of its own. Instruct it to call `connection_status` with `parent_session`
-  set to this conversation's `client_session`, to send the `client_session` it receives on
-  each of its calls, and to send `parent_session` again on its first `start_work`. Its
-  assistant time is its own. It records no user time unless the person acts in it directly.
-- **No figure in a brief.** Never pass a figure of time or `usage` to a subagent or a
-  conversation that its client did not report; Keep calculates assistant time from the calls.
+A subagent shares this conversation's Keep session, and a separate assistant session is a conversation
+of its own. The `keep` skill states the rule, in its
+`connection.md`.
 
 ### Switching records
 
 Switch when the subject of the work really changes for more than a few minutes: checkpoint,
 then `start_work` on the other record. A glance at another record to reread something is
-not a switch.
+not a switch. When one change serves several records, name them together with
+`also_thread_ids`.
+
+### Time as the work proceeds
+
+Keep records time while the work is done, never only when a task closes:
+
+- **A work session for every piece of Keep work.** Call `start_work` before the first change,
+  without waiting for the person to ask. Under the conversation's issued `client_session`, once
+  the person and an owner of the workspace have accepted the Terms of Service of 29 November 2026 or a later
+  version, `start_work` also associates the conversation with the record's project: the person's prompts
+  that you report later in the conversation are then recorded on that project even while no work
+  session is open, and never deleted unrecorded.
+- **Each completed step: `checkpoint_work`.** Its answer carries `time`: `assistant_minutes`, the
+  work session's assistant time so far (calculated), and `user_awaiting_confirmation`, the
+  person's own user time on the record that awaits their confirmation (`minutes`, `entries`). A work
+  session closes after the project's Idle limit without a call; a checkpoint on a closed work
+  session adds its note and commits only, and answers `resume`: call `start_work` again on the
+  same record, so that the time from then on is recorded.
+- **Each completed piece of work: the summary.** When a step the person asked for is delivered,
+  at a natural break, and before a long wait, close the work session with `stop_work` (or
+  `pause_work`, if the work will continue) and `preview: true`, show the summary, and record the
+  person's answer (next section). Then call `start_work` again if the work continues. The person
+  confirms, modifies or declines each piece of work when it is completed. Each piece of work that
+  the person confirms becomes its own entry, so a task worked across several sessions carries
+  several entries; time on the same record and day that still awaits confirmation is held as one
+  suggestion.
+- **An unanswered suggestion is retained.** A suggestion the person has not answered is saved
+  awaiting confirmation, and it appears immediately in the person's My time.
 
 ## The summary, and the person's yes
 
 Time is saved as it accrues and stays **awaiting confirmation** until the person confirms it.
-Time awaiting confirmation is real: it counts in every total and it satisfies the Done gate. The mark
+Time awaiting confirmation is real: it counts in your own totals and for Done. The mark
 only says the person has not looked yet. Confirming is theirs to do, never yours.
 
 Show the summary at a stopping point: the work on the record is finished, or you are
@@ -436,7 +462,7 @@ list_time_entries { project_id | thread_id, user_id?, from?, to?, when? }
   everyone's entries on the project, and one member's with `user_id`. Anyone else reads every
   entry on one record (`thread_id`), and only their own across a project; a customer reads only
   their own. The answer's `scope` says which was applied.
-- The Time report (`get_report`, in `reports.md`) is the project's own account of its time, for
+- The Time report (`get_report`, in the skill that the `keep` skill names for reports) is the project's own account of its time, for
   its managers.
 
 ## Correcting an entry

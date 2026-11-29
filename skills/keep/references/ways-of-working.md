@@ -147,8 +147,9 @@ is a move that was applied, never a preview.
 tasks of this session without further confirmation", or says so in words, send `authorize_session_closure:
 true` and your `client_session` on that close. While it is in force (the preview's and
 `get_work_session`'s `session_authorization`), close the session's further tasks without
-the snapshot: Keep posts the snapshot as each task's closing comment, and the user time
-is still awaiting confirmation. It covers only that person and that client session, and
+the snapshot: Keep posts the snapshot as each task's closing comment, which states only
+user time that is confirmed or settled; user time awaiting confirmation is not stated in it
+and remains awaiting confirmation. It covers only that person and that client session, and
 ends when the session's work sessions end. Never infer it.
 
 ## Refusals that carry a confirmation request
@@ -279,7 +280,7 @@ Read the code and act on it, do not retry blindly:
   another task of the release is open (`release_deployment_task`). A release is closed only when
   each of its tasks is done or moved to the next release with a reason, its deployment task is
   Done, its release notes and release tag are recorded and every requirement targeted at it is
-  settled (`release_complete_before_close`; `cycles-and-releases.md`). What Done means (merged, released) is the project's
+  settled (`release_complete_before_close`; the `keep-releases` skill). What Done means (merged, released) is the project's
   setting, stated in `protocol`. Where Done means merged, a merged pull request counts. Where
   the project has a GitHub connection, the state of every pull request is recorded from
   GitHub, including one linked manually; where the project has no GitHub connection, the

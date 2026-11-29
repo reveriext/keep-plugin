@@ -3,12 +3,12 @@
   "owner": {
     "name": "Reveriext Inc."
   },
-  "description": "Keep for AI assistants: your team and your AI assistants in one shared workspace. The Keep connector and the Keep skill in one plugin.",
+  "description": "Keep for AI assistants: your team and your AI assistants in one shared workspace. The Keep connector and the Keep skills in one plugin.",
   "plugins": [
     {
       "name": "keep",
       "source": "./",
-      "description": "Your team and your AI assistants, in one shared workspace: the Keep connector and the Keep skill."
+      "description": "Your team and your AI assistants, in one shared workspace: the Keep connector and the Keep skills."
     }
   ]
 }

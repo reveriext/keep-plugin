@@ -1,7 +1,7 @@
 {
   "name": "keep",
-  "version": "3.5.1",
-  "description": "Your team and your AI assistants, in one shared workspace: the Keep connector and the Keep skill.",
+  "version": "3.6.0",
+  "description": "Your team and your AI assistants, in one shared workspace: the Keep connector and the Keep skills.",
   "author": {
     "name": "Reveriext Inc."
   },
@@ -11,5 +11,6 @@
   "keywords": ["project management", "requirements", "tasks", "time tracking"],
   "logo": "assets/logo.png",
   "skills": "./skills/",
-  "mcpServers": "./mcp.json"
+  "mcpServers": "./mcp.json",
+  "hooks": "./hooks/cursor.json"
 }

@@ -6,7 +6,7 @@ software-delivery practice, and identifies the Keep capability that serves each 
 only with the person's own access, and it never calls itself the project manager: in Keep, the
 project manager is an access capability that a person holds on a project.
 
-Keep has no delivery roles (see `activities.md`): whoever performs an activity follows its
+Keep has no delivery roles (see the `keep-reports` skill): whoever performs an activity follows its
 method. This file states the access the assistant acts within, the capability that serves each
 need, and the sequences of calls for orientation, the project review, planning, decomposition,
 modules and handover. The rules of each record kind are in the files it names.
@@ -80,7 +80,7 @@ the plan. The calls held by the plan are these:
 | `manage_project_members` to add a customer or make a person a customer | The customer role |
 | `share_artifact` | Share links |
 | `get_commit_changes`, `read_repo_file` | GitHub |
-| `get_report` for the Time report | Time reports and exports |
+| `get_report` for the Time report | The Time report and a project's time files |
 
 Below the Professional plan, a control configured Required applies as Ask, and the Strict level
 is refused. The `controls` that `get_project` returns are the values that apply. Reading what a
@@ -94,26 +94,26 @@ stage of the delivery cycle it belongs to.
 | Stage | Need | Kind or call | Standard practice |
 |---|---|---|---|
 | Request | A need, a defect or an idea from a user | `record_feedback`; promoted with `open_requirement` and `derive_from_thread_id` | Intake and triage |
-| Specification | What must be true, and how it is verified | `open_requirement`: a requirement, a feature request, an enhancement or a change request, with acceptance criteria (`requirements.md`) | Requirements and acceptance criteria |
+| Specification | What must be true, and how it is verified | `open_requirement`: a requirement, a feature request, an enhancement or a change request, with acceptance criteria (the `keep-requirements` skill) | Requirements and acceptance criteria |
 | Specification | A change to an agreed requirement | A change request, then `apply_change_request` | Change control |
 | Design | A choice and its rationale | `record_decision` | Decision records |
 | Design | A specification, a design or a plan | `create_artifact`, linked to the requirement | Design documentation |
 | Design | A question that blocks the work | `open_question`, addressed to a named person | Issue resolution |
-| Plan | A sprint, a phase, a milestone or a release | `open_cycle`, `manage_cycle_tasks` (`cycles-and-releases.md`) | Iteration and release planning |
+| Plan | A sprint, a phase, a milestone or a release | `open_cycle`, `manage_cycle_tasks` (the `keep-releases` skill) | Iteration and release planning |
 | Plan | The part of the product a record belongs to | `open_module` (`records.md`) | Product structure |
 | Plan | What could cause harm | `record_risk` | Risk management |
-| Build | The work on a task, and its time | `start_work`, `checkpoint_work`, `stop_work` (`time.md`) | Work tracking |
+| Build | The work on a task, and its time | `start_work`, `checkpoint_work`, `stop_work` (the `keep-time` skill) | Work tracking |
 | Build | The code of a record | Commits that cite the record's code; `get_commit_changes`, `read_repo_file` | Traceability from requirement to code |
 | Review | Work ready to be checked | `transition_thread` to `review`, the Definition of Done (`ways-of-working.md`) | Peer review |
 | Verification | A requirement meets its criteria | `update_requirement` with `acceptance_state` | Acceptance testing |
 | Verification | Delivered work that does not behave as specified | A bug: `open_task` with `task_type` | Defect management |
-| Release | The release of a version | The release cycle, its deployment task, release tag and release notes (`cycles-and-releases.md`) | Release management |
+| Release | The release of a version | The release cycle, its deployment task, release tag and release notes (the `keep-releases` skill) | Release management |
 | Communication | A status for stakeholders | `publish_update` | Status reporting |
 | Communication | A meeting and what it produced | `record_meeting`, with its outcomes as records | Meeting records |
 | Communication | A record of a moment, with nobody in it | `record_note` | Project journal |
 | Communication | A reply to the person who reported feedback | `reply_to_thread` with `for_reporter` | Customer communication |
 | Any | The state of the work across the projects | `workspace_briefing` | Status overview |
-| Any | The project report, the Time report, the decision log, the risk register | `get_report` (`reports.md`) | Project reporting |
+| Any | The project report, the Time report, the decision log, the risk register | `get_report` (the `keep-reports` skill) | Project reporting |
 | Any | Documents kept current, and shared | `create_artifact`, `save_artifact`, `list_vaults`, `share_artifact` | Knowledge management |
 
 **A member's GitHub account.** `list_members` returns each person's confirmed GitHub accounts. A
@@ -193,7 +193,7 @@ reads.
 - **An open task in a closed cycle** is moved to the active cycle with `manage_cycle_tasks`, on
   the person's word, with the reason in a reply on the task: Keep refuses to close a cycle that
   holds open tasks. A closed release keeps its tasks, so that move is refused until the release
-  is reopened (`cycles-and-releases.md`).
+  is reopened (the `keep-releases` skill).
 - **New scope is a new task.** Work that adds scope gets its own task, or a sub-task
   (`open_task` with `parent_task_id`), under the requirement it serves. An existing task takes
   the work only when it is the same work.
@@ -201,7 +201,7 @@ reads.
 ## 6. Planning a cycle or a release
 
 A cycle is planned from its goal, its dates and the estimates of its tasks. The method, the
-order of the plan and the release rules are in `cycles-and-releases.md`.
+order of the plan and the release rules are in the `keep-releases` skill.
 
 1. Open it with `open_cycle { project_id, title, cycle_kind, start_date, end_date, goal }`, in
    the person's words. A release is created with its deployment task, which the call returns as
@@ -219,7 +219,7 @@ order of the plan and the release rules are in `cycles-and-releases.md`.
 
 ## 7. Decomposing a requirement
 
-The method of each step is in `requirements.md`.
+The method of each step is in the `keep-requirements` skill.
 
 1. Choose the type by the relationship, write the statement and the acceptance criteria, and
    file the module and the target release.

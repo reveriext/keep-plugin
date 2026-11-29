@@ -8,10 +8,10 @@ description: Work in Keep, the project record. Use when starting or finishing wo
 Keep is the person's project record: requirements, tasks, decisions, and the time spent on them. This skill says how to
 work in it. It needs the Keep connector. If neither `start_work` nor `code` is among your tools, or a Keep call fails
 because Keep is not connected, say so, give the step in [references/connection.md](references/connection.md) and stop.
-Do not describe work as recorded when it was not. If `code` and `use_tool` are listed, the connection is in Code Mode:
+Do not describe work as recorded when it was not. A call refused because Keep cannot verify the request limit created or modified no record: repeat it once, after the interval that the refusal states (connection.md). If `code` and `use_tool` are listed, the connection is in Code Mode:
 read [references/code-mode.md](references/code-mode.md). Read through `code`, a single lookup included, and make each
-change its own `use_tool` call. This skill is Keep plugin version 3.5.1. At the start of a conversation, unless the Keep
-plugin's statement is in your context, call `connection_status` once with `plugin_version: "3.5.1"`. Send the
+change its own `use_tool` call. This skill is Keep plugin version 3.6.0. At the start of a conversation, unless the Keep
+plugin's statement is in your context, call `connection_status` once with `plugin_version: "3.6.0"`. Send the
 conversation's `client_session` (the one it returns, or the one the Keep plugin gives you) on every later Keep call, as
 connection.md states.
 
@@ -60,48 +60,29 @@ it. Act on no finding unless the person asks. Then call `start_work`. The full p
   section). If the work has no task, open one or ask which record it belongs to.
 - **Never invent a title or a detail.** Use the person's words. If something required is missing, ask with
   `request_form`. A refusal that carries `details.ask` wrote nothing: it is a question to put to the person, then call again.
-- **Use real ids.** Resolve people with `list_members`. Find existing records with `list_threads` or `search_threads` before opening a new one.
+- **Use real ids.** Resolve people with `list_members`. Find existing records with `list_threads` or `search_threads` before opening a new one. Search for an artifact before you create one; update the existing artifact to make a new version, and never save a copy ([references/records.md](references/records.md)).
 - **Change a text on the version you read:** send `get_thread`'s `updated_at` as `expected_updated_at` on `update_thread`, `update_thread_detail`, `update_requirement`, `amend_requirement`, `apply_change_request` and `update_artifact`. A refusal with `details.reason` `edit_conflict` means that nothing was saved. Read the record again and save on the current text ([references/records.md](references/records.md)).
 - **Dates are ISO** (`YYYY-MM-DD`, or an ISO timestamp), and "today" is the person's: use
   `calendar.today` from `workspace_briefing` (with `time_zone` and `week_starts_on`), never your own clock.
 
 ## Keep track of time
 
-Keep records two kinds of time, separately. **Assistant time** is your work: Keep calculates it, from each turn and
-subagent when the Keep plugin reports them in your client, otherwise from your calls. Never ask the person for it.
-**User time** is the person's own time: Keep only suggests it, from their own acts, and the person confirms or modifies
-it. When the Keep plugin asks you to associate the session with its project, do so once; without the Keep plugin's
-statement, report each prompt of the person as time.md states. Assistant time and token counts are provisional
-estimates, calculated from the recorded compute and the data available.
+**Time is recorded as the work proceeds**, never only when a task closes: all Keep work is done in an open work session.
+Call `start_work` with the record's `thread_id` and the conversation's `client_session` before the first change, and
+`checkpoint_work` at each finished step, with your commits. At the end of each piece of work, call `stop_work` (or
+`pause_work`) with `preview: true`, show the person its proposal and record their answer; `confirmed: true` and
+`minutes` are the person's words alone.
 
-1. **Start.** Call `start_work` with the record's `thread_id` and the conversation's `client_session`. Keep its
-   `session_id`. A task moves to In progress and is assigned to the person if nobody holds it. If it answers
-   `held_by_other`, say who holds it and ask. Do not take it.
-2. **Checkpoint.** Call `checkpoint_work` at each finished step, with one line (`note`, past tense) and your commits
-   (`commits`: `sha`, `message`, `repo` as `owner/name`).
-3. **Before you stop, and before every move to Review or Done, show the summary.** Call
-   `stop_work` with `preview: true` and a `summary` of what the work session achieved (the comment already lists the
-   checkpoint notes); it writes nothing. Show `proposal.text` exactly as returned and wait for the person's answer.
-4. **Record their answer**, always with `as_of` set to the preview's `preview_as_of`. They confirm: `stop_work` with
-   `confirmed: true` (a figure changed since the preview is refused: preview again). They modify it: add `minutes`, or
-   their `allocation`. No response received: `stop_work` with neither, and the suggestion awaits confirmation. With no
-   user time suggested, close with `as_of` alone, never `confirmed`: the assistant time is recorded and nothing awaits.
-5. **Pause and resume.** Use `pause_work` the same way, and `start_work` on return.
-
-- **Subagents and conversations you start.** Give every subagent, in its brief, this conversation's `client_session`
-  and a `client_agent` label naming its role, to send on each Keep call; it does not start or stop work. A
-  conversation you start obtains its own `client_session` and sends yours as `parent_session` (time.md).
-- **Never invent minutes.** `confirmed: true` and `minutes` are the person's words; silence is not a yes. Never send a
-  figure of time or `usage` that your client did not give you. For their own work that no session covered, ask for the
-  figure and call `log_time` with `confirmed: true`; if they cannot say, estimate, write "estimated" in the `note` and
-  leave `confirmed` out.
-- Follow the `time` reminder that writes return, and call `get_work_session` if you have lost track.
-  Never record user time for someone else, and never price time ([references/time.md](references/time.md)).
+- **Subagents** share this conversation's `client_session` and work session: brief each with both, a `client_agent`
+  label, and the rule that it checkpoints only, never stops, pauses or switches the record (connection.md).
+- **Never invent minutes.** Never send a figure of time or `usage` that your client did not give you; the person's
+  own estimate of work that no session covered is recorded with `log_time` and marked as an estimate.
+- The `keep-time` skill states the detail: the two kinds of time, each step of the work session, the person's
+  answer and `log_time`.
 
 ## Name the record in every commit
 
-Put the record's code in the commit message, in square brackets at the end:
-`fix(export): round the totals [ABC-12]`. `start_work` returns the code.
+Put the record's code in the commit message, in square brackets at the end: `fix(export): round the totals [ABC-12]`. `start_work` returns the code.
 
 If no record is open when you are about to commit, ask which record the work belongs to.
 Keep cannot prevent a commit that cites no record; ask on every occasion. A commit already made without the code is
@@ -145,9 +126,21 @@ In Keep, some calls carry the same gate:
 
 If you have already done something that needed a yes, say so immediately and say how to undo it.
 
-## Reference files: read the one the work needs
+## The specialist skills: load the one the work needs
 
-Besides those linked above: [references/requirements.md](references/requirements.md),
-[references/cycles-and-releases.md](references/cycles-and-releases.md), the method of each activity in
-[references/activities.md](references/activities.md), reports in [references/reports.md](references/reports.md),
-and, optionally for larger work, [references/planning.md](references/planning.md).
+This skill is the entry point and holds the shared rules: after it, load the specialist skill that the work calls for.
+Where a specialist skill is not installed, `get_skill` with `skill` set to its name returns it.
+
+- **`keep-time`**: the work session, assistant time and user time, the person's confirmation and `log_time`. Load it
+  to track, record, read or correct time.
+- **`keep-requirements`**: requirements, change requests, their tasks, and the plan for larger work. Load it to open,
+  amend, decompose or verify a requirement, or to plan substantial work.
+- **`keep-releases`**: cycles and releases, the deployment task and the release notes. Load it to plan, fill or close a
+  cycle, or to prepare, close or read a release.
+- **`keep-reports`**: the project's reports and the method of each delivery activity. Load it when the person asks for
+  a report, or to perform an activity such as specifying, reviewing, verifying or releasing.
+
+This skill's own reference files: [references/connection.md](references/connection.md),
+[references/code-mode.md](references/code-mode.md), [references/records.md](references/records.md),
+[references/ways-of-working.md](references/ways-of-working.md) and
+[references/project-management.md](references/project-management.md).

@@ -234,30 +234,40 @@ export function nextSeq(last, nowMs) {
  *  last complete line. A line still being written is left for the next run. A
  *  file shorter than the offset (rewritten) is read from the start. */
 export function readNewLines(file, offset, max = MAX_READ_BYTES) {
+  const { lines, next } = readLineWindow(file, offset, max);
+  return { lines, next };
+}
+
+function readLineWindow(file, offset, max, forDirectives = false) {
   let size;
   try {
     size = statSync(file).size;
   } catch {
-    return { lines: [], next: offset };
+    return { lines: [], next: offset, caughtUp: false };
   }
   let from = offset;
   if (size < from) from = 0;
   const length = Math.min(size - from, max);
-  if (length <= 0) return { lines: [], next: from };
+  if (length <= 0) return { lines: [], next: from, caughtUp: true };
   const buffer = Buffer.alloc(length);
   const fd = openSync(file, 'r');
+  let bytesRead;
   try {
-    readSync(fd, buffer, 0, length, from);
+    bytesRead = readSync(fd, buffer, 0, length, from);
   } finally {
     closeSync(fd);
   }
-  const end = buffer.lastIndexOf(10);
+  const caughtUp = from + bytesRead === size;
+  const end = buffer.subarray(0, bytesRead).lastIndexOf(10);
   if (end === -1) {
     // One line longer than the window cannot be read; it is skipped.
-    return { lines: [], next: length === max ? from + length : from };
+    // A directive scanner cannot discard the prefix of an unclassified line.
+    // At the observed EOF an incomplete tail is retried from its start.
+    const skip = !forDirectives && bytesRead === max;
+    return { lines: [], next: skip ? from + bytesRead : from, caughtUp };
   }
   const lines = buffer.subarray(0, end).toString('utf8').split('\n');
-  return { lines, next: from + end + 1 };
+  return { lines, next: from + end + 1, caughtUp };
 }
 
 function parse(line) {
@@ -392,8 +402,12 @@ const whole = (n) => (Number.isInteger(n) && n > 0 ? n : 0);
  *  with the message's usage); `seen` holds the identifiers already counted
  *  and is updated. Lines of a subagent inside the session's own transcript
  *  are left to the subagent's report when `skipSidechain` is set. */
-export function sumUsage(lines, seen, { skipSidechain = false } = {}) {
-  const totals = {};
+export function sumUsage(
+  lines,
+  seen,
+  { skipSidechain = false, counted = new Map(), baselineUnknown = false } = {},
+) {
+  const totals = Object.create(null);
   for (const line of lines) {
     if (!line.includes('"usage"')) continue;
     const entry = parse(line);
@@ -404,10 +418,30 @@ export function sumUsage(lines, seen, { skipSidechain = false } = {}) {
     const model = typeof message?.model === 'string' ? message.model.trim() : '';
     if (!usage || typeof usage !== 'object' || !model || model.startsWith('<')) continue;
     const id = typeof message.id === 'string' ? message.id : null;
-    if (id) {
-      if (seen.has(id)) continue;
-      seen.add(id);
+    const prior = id ? counted.get(id) : null;
+    if (id && seen.has(id) && (!prior || prior.model !== model)) continue;
+    const counts = {
+      input_tokens: whole(usage.input_tokens),
+      output_tokens: whole(usage.output_tokens),
+      cache_read_tokens: whole(usage.cache_read_input_tokens),
+      cache_creation_tokens: whole(usage.cache_creation_input_tokens),
+    };
+    // A placeholder can precede the counted line for this same message.
+    if (!TOKEN_FIELDS.some((field) => counts[field] > 0)) continue;
+    const delta = {};
+    for (const field of TOKEN_FIELDS) {
+      const previous = prior?.counts[field] ?? 0;
+      delta[field] = Math.max(0, counts[field] - previous);
+      counts[field] = Math.max(previous, counts[field]);
     }
+    if (!TOKEN_FIELDS.some((field) => delta[field] > 0)) continue;
+    if (id) {
+      seen.add(id);
+      counted.set(id, { model, counts });
+    }
+    // A cumulative snapshot in a file spanning a disabled window cannot
+    // prove when this message began. Only subsequent growth is attributable.
+    if (baselineUnknown && (!id || !prior)) continue;
     if (!totals[model]) {
       totals[model] = {
         input_tokens: 0,
@@ -417,15 +451,9 @@ export function sumUsage(lines, seen, { skipSidechain = false } = {}) {
       };
     }
     const row = totals[model];
-    row.input_tokens += whole(usage.input_tokens);
-    row.output_tokens += whole(usage.output_tokens);
-    row.cache_read_tokens += whole(usage.cache_read_input_tokens);
-    row.cache_creation_tokens += whole(usage.cache_creation_input_tokens);
+    for (const field of TOKEN_FIELDS) row[field] += delta[field];
   }
-  for (const [model, row] of Object.entries(totals)) {
-    if (TOKEN_FIELDS.every((f) => row[f] === 0)) delete totals[model];
-  }
-  return totals;
+  return { ...totals };
 }
 
 /* ─────────────────────────── state and spool ─────────────────────────── */
@@ -744,10 +772,33 @@ function prepareState(dataDir, sessionId, now) {
 /** Take the latest report code from the session's transcript, and whether the
  *  token counts may be sent with it: Keep says so beside the code. */
 function refreshCode(state, main, now, { atPrompt = false } = {}) {
-  if (!main) return;
-  const read = readNewLines(main, state.codeOffset ?? 0);
-  applyCode(state, latestCodeAndMode(read.lines), now, { atPrompt });
+  if (!main) return false;
+  const read = readLineWindow(main, state.codeOffset ?? 0, MAX_READ_BYTES, true);
+  // Apply every trusted directive in order. A later enabled rotation in the
+  // same read must not hide the preceding revocation.
+  for (const line of read.lines) {
+    if (!line.includes('Keep report code')) continue;
+    for (const text of hookContextTexts(parse(line))) {
+      const disabled = state.tokens === false;
+      applyCode(state, codeAndModeOf([text]), now, { atPrompt });
+      if (disabled && state.tokens && state.client === 'claude-code') {
+        const key = hash(main).slice(0, 32);
+        const progress = state.files[key] ?? { seen: [] };
+        // Skip through the observation point, even when a reply arrived
+        // before the hook processed the grant. Start with subsequent bytes.
+        try {
+          progress.offset = statSync(main).size;
+          progress.baselineUnknown = true;
+          progress.resumePending = false;
+        } catch {
+          progress.resumePending = 'existing';
+        }
+        state.files[key] = { ...progress, t: now };
+      }
+    }
+  }
   state.codeOffset = read.next;
+  return read.caughtUp;
 }
 
 /** Apply what Keep stated about the session's code: a new code, or that the
@@ -756,7 +807,15 @@ function applyCode(state, { code, tokens, timeOff, offSeen }, now, { atPrompt = 
   // Any Off statement discards what was saved before it, even when a code
   // follows it in the same lines.
   if (offSeen) stopForTimeOff(state);
+  if (code && !tokens) disableTokens(state);
+  if (code && code !== state.code && tokens && state.tokens === false) {
+    // No source cursor may span a disabled interval. On first observation
+    // after re-enable, skip any file already in existence at this boundary.
+    state.tokenResumeAt = now;
+    for (const progress of Object.values(state.files)) progress.resumePending = 'existing';
+  }
   if (timeOff !== true && code && code !== state.code) {
+    clearCounted(state);
     state.code = code;
     state.codeAt = now;
     state.tokens = tokens;
@@ -776,9 +835,21 @@ function applyCode(state, { code, tokens, timeOff, offSeen }, now, { atPrompt = 
   }
 }
 
+function disableTokens(state) {
+  clearCounted(state);
+  state.tokens = false;
+  state.spool = state.spool.filter((event) => !carriesTokens(event));
+}
+
+// Preserve the legacy ID-only deduplication boundary when token authority ends.
+function clearCounted(state) {
+  for (const progress of Object.values(state.files ?? {})) progress.counted = undefined;
+}
+
 /** Keep states that the session's project records no assistant time: the code
  *  is forgotten and every event saved for the session is discarded. */
 function stopForTimeOff(state) {
+  disableTokens(state);
   state.timeOff = true;
   state.code = null;
   state.codeAt = 0;
@@ -792,10 +863,32 @@ function stopForTimeOff(state) {
 function addTokenEvents(state, transcript, agentId, now, { skipSidechain }) {
   if (typeof transcript !== 'string' || !transcript) return;
   const key = hash(transcript).slice(0, 32);
-  if (!state.files[key]) state.files[key] = { offset: 0, seen: [] };
+  if (!state.files[key]) {
+    state.files[key] = {
+      offset: 0,
+      seen: [],
+      resumePending: state.tokenResumeAt ? 'unknown' : undefined,
+    };
+  }
   const progress = state.files[key];
   progress.t = now;
   pruneFiles(state, now);
+  if (progress.resumePending && state.code && state.tokens !== false) {
+    try {
+      const info = statSync(transcript);
+      if (
+        progress.resumePending === 'existing' ||
+        !info.birthtimeMs ||
+        info.birthtimeMs <= state.tokenResumeAt
+      ) {
+        progress.offset = info.size;
+        progress.baselineUnknown = true;
+      }
+      progress.resumePending = false;
+    } catch {
+      return;
+    }
+  }
   if (!state.code || state.tokens === false) {
     try {
       progress.offset = statSync(transcript).size;
@@ -806,9 +899,17 @@ function addTokenEvents(state, transcript, agentId, now, { skipSidechain }) {
   }
   const read = readNewLines(transcript, progress.offset);
   const seen = new Set(progress.seen);
-  const totals = sumUsage(read.lines, seen, { skipSidechain });
+  const counted = new Map(progress.counted ?? []);
+  const totals = sumUsage(read.lines, seen, {
+    skipSidechain,
+    counted,
+    baselineUnknown: progress.baselineUnknown,
+  });
   progress.offset = read.next;
   progress.seen = [...seen].slice(-SEEN_CAP);
+  progress.counted = progress.seen
+    .filter((id) => counted.has(id))
+    .map((id) => [id, counted.get(id)]);
   for (const [model, row] of Object.entries(totals)) {
     const args = { model };
     if (agentId) args.agent_id = agentId;
@@ -963,12 +1064,18 @@ export async function flush(file, sessionId, { endpoint, fetchImpl, now, budgetM
       let code = null;
       let client = null;
       withState(file, sessionId, now, (state) => {
+        const caughtUp = state.transcript ? refreshCode(state, state.transcript, now) : false;
+        if (state.tokens === false) disableTokens(state);
         state.flushAt = now;
         if (!state.code || now < (state.retryAt ?? 0)) return;
         client = state.client ?? null;
         // An event older than EVENT_MAX_AGE_MS is never sent: bound the spool
         // before the batch is built, since withState bounds it only after.
         boundSpool(state, now);
+        // End this flush attempt while a later complete directive could
+        // still change token permission. The saved cursor advances on the
+        // next run; scan lag alone neither discards nor retries the batch.
+        if (!caughtUp && state.spool.some(carriesTokens)) return;
         const built = buildBatch(state.spool, sessionId, state.code, limit, client);
         if (built.oversized) {
           state.spool = state.spool.filter((e) => e.id !== built.oversized);
@@ -1013,8 +1120,7 @@ export async function flush(file, sessionId, { endpoint, fetchImpl, now, budgetM
           state.spool = state.spool.filter((e) => !ids.has(e.id));
           state.backoffMs = 0;
           if (answer.tokens === false && state.code === code) {
-            state.tokens = false;
-            state.spool = state.spool.filter((e) => !carriesTokens(e));
+            disableTokens(state);
           }
         });
         // After a halved batch is accepted, the batches grow back.
@@ -1042,6 +1148,7 @@ export async function flush(file, sessionId, { endpoint, fetchImpl, now, budgetM
         withState(file, sessionId, now, (state) => {
           if (answer.error === TIME_OFF_ERROR) stopForTimeOff(state);
           else if (state.code === code) {
+            clearCounted(state);
             state.code = null;
             state.codeAt = 0;
           }
@@ -1486,7 +1593,12 @@ export async function run({
   if (!state) {
     // Another run holds the state: the events are saved without the lock.
     plan = eventsOf(hook, loadState(file, now), now, client);
-    saveToInbox(file, plan.events, now);
+    // A lockless read cannot establish current token consent.
+    saveToInbox(
+      file,
+      plan.events.filter(([event, args]) => !carriesTokens({ event, args })),
+      now,
+    );
   }
   if (event === 'PostToolUse') {
     try {

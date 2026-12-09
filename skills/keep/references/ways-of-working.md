@@ -67,9 +67,10 @@ involves code.
 When `state_rules_at_start` is not Off, state the project's rules to the person in one line.
 When `read_linked_artifacts` is not Off, read the linked artifacts before you begin.
 When `due_date_on_active_task` is not Off and the task has no due date, `start_work` returns
-`due_date_request` (and a move to `in_progress` returns the same request). Propose a date to
-the person, record the one they give with `update_thread_detail` (`patch.due_date`), and never
-choose a date for them. At `required`, the move to `in_progress` is refused until a due date
+`due_date_request` (and a move to `in_progress` returns the same request). When the request
+includes a suggested due date and its reason, present them as a suggestion. Otherwise ask the
+person for a date. In the connector, record the date the person gives with `update_thread_detail`
+(`patch.due_date`), and never choose a date for them. At `required`, the move to `in_progress` is refused until a due date
 is recorded, and so is a task opened without `due_date` into a cycle (`parent_cycle_id`) or directly
 in `in_progress`. A task that is in no cycle and is left `open` is in the backlog
 and is not asked. `open_task` returns the same request at the Ask level.
@@ -295,3 +296,33 @@ Read the code and act on it, do not retry blindly:
   when it carries a confirmation request (`ask`), put that question to the person. Never answer it yourself,
   never work around the rule, and never retry the call unchanged.
 
+## Status and approval details
+
+A record's status states the current position of the work, not an expected one.
+
+- A task is `in_progress` only while someone is working on it. Check whether `start_work` moved it to In progress.
+- Move it with `transition_thread`: to `review` when the work is ready for someone to
+  check, to `done` only when it is finished and accepted, to `blocked` with a `reason`. A task
+  or requirement is `cancelled` with its `cancellation`: `dropped`, or `replaced` with `replaced_by`.
+- **Follow the project's controls.** `start_work` returns `protocol` (the level, the `required` and `ask` controls, the
+  Definition of Done, the record's requirement, module, cycle, linked artifacts and open questions) and `readiness`.
+- **Record the deliverable** before Review: commits for code; otherwise a linked artifact, a link or a written outcome.
+- Mark the Definition of Done items Keep has not marked on `evidence`; before Done, show the person the `preview: true`
+  snapshot once. Present every other confirmation request (`ask`); never answer it.
+- When you stop, leave one line saying what is left (`next` on `stop_work`): the person's words or what is genuinely
+  open on the record, such as an open checklist item; never invent it. Follow the business rules and present every
+  refusal and its confirmation request (`ask`).
+
+In Keep, some calls carry the same gate:
+
+- **Calls that need `acknowledge: true`:** `delete_thread`, `delete_project`,
+  `apply_change_request`, `archive_artifact`, `convert_artifact`, `record_decision`,
+  `publish_update`, `share_artifact`, `approve_run`. Send it only after the person has
+  agreed to that act.
+- **Calls that wait for approval:** `record_decision`, `publish_update` and `share_artifact`,
+  for a member: held as a draft (`agent_run_id`) until a project manager approves or rejects them. A manager's
+  calls take effect immediately (drafts: [references/records.md](records.md)). A share creates a share link.
+- **Deleting.** Prefer a status change, such as a cancellation. A deleted record goes to a recycle bin for 30 days
+  (`list_recycle_bin`, `restore_thread`). No tool deletes a record permanently. Do not look for one.
+
+If you have already performed an act that required the person's agreement, say so immediately and explain how to reverse it.

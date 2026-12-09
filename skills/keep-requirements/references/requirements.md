@@ -10,10 +10,13 @@ standards**; the feature is one-way (see `ways-of-working.md` of the `keep` skil
 
 ## 1. Requirement first
 
-Anything new starts here:
+Follow the principal skill's “Record first” preflight. With requirements enabled, for work that calls for a
+requirement:
 
-1. `open_requirement { project_id, title, body, acceptance_md }`.
-2. `open_task { requirement_id }` for each unit of work. That link is what the requirement's
+1. Reuse the applicable requirement or, with the person's authorization, call
+   `open_requirement { project_id, title, body, acceptance_md }`. Establish the applicable module before
+   opening a task.
+2. Reuse existing tasks and use `open_task { requirement_id }` for each missing unit of work. That link is what the requirement's
    Delivery pane counts.
 
 A chore or a follow-up may be a task on its own. A new capability may not, and neither may a

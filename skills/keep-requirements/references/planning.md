@@ -52,7 +52,7 @@ which one waits, and on what. Order the dependent chain explicitly rather than h
 - **Executors never commit and never push.** They leave the work in the tree.
 - One reviewer reads every packet, reconciles them, and makes the commit.
 - Executors do not run deploy tooling, do not touch remote databases, and do not run
-  workflows. The main skill has the full gate.
+  workflows. The principal skill has the full gate.
 
 If you are the executor: finish, verify, report what you changed, and stop.
 

@@ -11,7 +11,7 @@ A connection in Code Mode has a short tool list:
   write tools, with their fields.
 - `request_form`: asks the person, as in every mode.
 - One tool that records the assistant's activity. Call it directly, never in a script and
-  never through `use_tool`, and only as the `keep-time` skill states for the person's prompts.
+  never through `use_tool`, and only as the `keep-time` skill states for the person's prompts and answers and for the words of your answers.
 
 `code` and `use_tool` both take `workspace`. A call inside a script works in that
 workspace unless its own arguments name another.
@@ -102,8 +102,9 @@ what you could not do one call at a time.
 
 Work sessions are `use_tool` calls: `start_work`, `checkpoint_work`, `pause_work` and
 `stop_work`. The rule before stopping still holds. Call `stop_work` with `preview: true`,
-show the person `proposal.text` exactly as returned, and wait. Recording their figure
-(`confirmed: true` with `minutes`) is a later `use_tool` call, made after they answer.
+show the person `proposal.text` exactly as returned, and wait. Record their answer in a
+later `use_tool` call with `confirmed: true`. When the preview returns
+`preview_ref`, pass it unchanged. Add `minutes` or `allocation` only when the person gives a different figure.
 
 ## Who chooses the mode
 

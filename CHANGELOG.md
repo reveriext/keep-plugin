@@ -1,5 +1,58 @@
 # Changelog
 
+## 3.7.0
+
+4 December 2026 <!-- provisional: the date of the release is confirmed when plugin 3.7.0 is published -->
+
+- Connection and the version check: the principal skill reads the effective configuration of the
+  project with `get_project` before it plans, associates a conversation with a project or starts work,
+  and each skill now states its rules in the principal skill and in the reference file that it
+  names. The skill sends the installed version of the plugin only when the host or the plugin
+  establishes it: a skill loaded separately, the name of the host or the conversation's
+  identifier does not establish installation. When Keep reports that the installed version is
+  older, the assistant repeats Keep's update statement once and asks whether to update the plugin
+  now or to continue with the version in use; the person performs any update.
+- Time: where the plugin's statement is absent, only the assistant that receives a direct message
+  from the person reports it, once, on receipt; a subagent does not. Keep records such a report
+  only while Person time tracking is enabled for the conversation's project, both when it receives the
+  report and when it records it. When a time confirmation returns `preview_ref`, the assistant
+  passes it unchanged with `confirmed: true`; a missing or outdated reference is refused, and the
+  assistant shows a new preview and asks again. After a third request in a conversation for
+  which Keep could not confirm that time was recorded, the assistant states this once and the
+  work continues.
+- Time, answers to question cards: where the Keep plugin's hooks do not run, the assistant that receives
+  the person's answer to a question card reports it once, as `person_answer`, without any part of the
+  question or the answer. Keep records it as the person's own act only where the person and an
+  owner of the workspace have accepted the updated Terms of Service, and only while Person time
+  tracking is enabled for the conversation's project.
+- Time, the words of a reply: where the Keep plugin's hooks do not run, the assistant sends
+  `output_words`, the number of words of its reply to the person, with its `turn_end` report. Keep
+  records the figure as reported by the assistant and not verified, and uses it only for the
+  reading allowance, on the same conditions as the report of an answer.
+- Requirements and records: before it opens a task, the assistant follows one order: the
+  requirement, the module and then the task, reuses the records that exist, and asks once for each
+  choice that the project's controls require. Record-writing rules that applied to every
+  conversation (the due date of an active task, text edits on the version read, ISO dates and the
+  record's code in each commit) are collected in the reference file for records.
+- Releases: the principal skill verifies the release cycle of a task before the work starts, names a
+  release that has been deployed and is not yet closed with the items that prevent its closure,
+  and, with the person's authorization, activates the successor release. A release is closed only
+  when the person has authorized it and Keep's requirements are met, and the assistant verifies the
+  recorded status before it reports the release as closed.
+- Token counts in Claude Code: the plugin counts the growth of each message's token figures
+  once, so that a message that Claude Code records more than once is not counted twice, and it
+  attributes no token count to a period in which the person had disabled the counts.
+- The statement that the plugin gives at the start of a session names the principal skill
+  and the version check. The instruction that the plugin adds to the session continues to direct the assistant
+  to send the conversation's `client_session` when it calls `start_work`.
+- After a compaction or a resumption in Claude Code, the plugin states its connection again, so that the
+  assistant's reports remain on one run.
+- When Claude Code's settings disable hooks, Keep's notice names the setting `disableAllHooks`.
+- Grok Build (formerly Cursor): the documentation of the plugin names the assistant Grok Build and
+  states the team marketplace's labels as the vendor now documents them. The hooks files and the
+  names of the folders, the plugin manifest and the install link are unchanged.
+- A prompt that the assistant reports, and that no work session and no project of the conversation receives, is held for at most 24 hours from its receipt, in place of one hour, where it was received after both the person and an owner of the workspace had accepted the updated Terms of Service; it is then deleted unrecorded.
+
 ## 3.6.0
 
 - Five skills: the principal skill `keep` holds the rules that every skill shares (the connection

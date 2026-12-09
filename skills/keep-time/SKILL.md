@@ -15,8 +15,9 @@ follow those rules as it states them; this skill does not repeat them.
 Keep records two kinds of time, separately. **Assistant time** is your work: Keep calculates it, from each turn and
 subagent when the Keep plugin reports them in your client, otherwise from your calls. Never ask the person for it.
 **User time** is the person's own time: Keep only suggests it, from their own acts, and the person confirms or modifies
-it. When the Keep plugin asks you to associate the session with its project, do so once; without the Keep plugin's
-statement, report each prompt of the person as time.md states. Assistant time and token counts are provisional
+it. When the Keep plugin asks you to associate the session with its project, do so once. While Keep is in use
+without the plugin's statement, only the receiving assistant reports each direct message from the person once on receipt, even during a turn, each answer to a question card, and the number of words of its own answer.
+Follow [the reporting instructions](references/time.md). Assistant time and token counts are provisional
 estimates, calculated from the recorded compute and the data available.
 
 1. **Start.** Call `start_work` with the record's `thread_id` and the conversation's `client_session` before the first
@@ -27,15 +28,17 @@ estimates, calculated from the recorded compute and the data available.
 3. **At the end of each piece of work** (a step the person asked for is delivered, a natural break, a long wait, every
    move to Review or Done), call `stop_work` (or `pause_work`) with `preview: true` and a `summary` of what the session
    achieved; it writes nothing. Show `proposal.text` exactly as returned and wait for the person's answer.
-4. **Record their answer**, always with `as_of` set to the preview's `preview_as_of`. They confirm: `stop_work` with
-   `confirmed: true` (a figure changed since the preview is refused: preview again). They modify it: add `minutes`, or
-   their `allocation`. No response received: `stop_work` with neither; the suggestion awaits confirmation in My time.
-   With no user time suggested, close with `as_of` alone, never `confirmed`. If the work goes on, call `start_work`.
+4. **Record their answer** with `as_of` from the preview's `preview_as_of`. When the preview returns `preview_ref`,
+   pass it unchanged with `confirmed: true`. If the person modifies the figure, add `minutes`
+   or their `allocation`. If Keep refuses a missing or stale reference, show a new preview and ask again.
+   If no response is received, or no user time is suggested, close with `as_of` and omit `confirmed`, `minutes`,
+   `allocation` and `preview_ref`. If the work continues, call `start_work`.
 
 - **Never invent minutes.** `confirmed: true` and `minutes` are the person's words; silence is not a yes. Never send a
   figure of time or `usage` that your client did not give you. For their own work that no session covered, ask for the
   figure and call `log_time` with `confirmed: true`; if they cannot say, estimate, write "estimated" in the `note` and
   leave `confirmed` out.
+- If Keep cannot confirm that time was recorded, follow [When Keep cannot confirm a time recording](references/time.md#when-keep-cannot-confirm-a-time-recording).
 - Follow the `time` reminder that writes return, and call `get_work_session` if you have lost track.
   Never record user time for someone else, and never price time ([references/time.md](references/time.md)).
 

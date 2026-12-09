@@ -42,8 +42,8 @@ manager modifies either at any time, from the moment it is saved.
 ```
 start_work { thread_id, also_thread_ids?, client_session?, client_label? }
 checkpoint_work { session_id, note, commits?, usage? }
-pause_work { session_id, summary, next?, commits?, usage?, preview?, confirmed?, minutes?, allocation?, as_of? }
-stop_work { session_id, summary, next?, commits?, usage?, preview?, confirmed?, minutes?, allocation?, as_of? }
+pause_work { session_id, summary, next?, commits?, usage?, preview?, confirmed?, minutes?, allocation?, as_of?, preview_ref? }
+stop_work { session_id, summary, next?, commits?, usage?, preview?, confirmed?, minutes?, allocation?, as_of?, preview_ref? }
 get_work_session { thread_id? }
 ```
 
@@ -55,7 +55,7 @@ get_work_session { thread_id? }
   closes two bugs, a change that meets two requirements), up to ten. They open together
   with `thread_id`, each checked as `thread_id` is, and share the time equally. Name them
   only when the work really serves each one; otherwise start work on one record at a time.
-- **`client_label`** is how your client is named on the record ("Cursor", "Codex"), up to
+- **`client_label`** is how your client is named on the record (for example "Codex", or "Grok Build", formerly Cursor), up to
   40 characters. Optional. `client_session` is the conversation's identifier: the one
   `connection_status` returns, or the one the Keep plugin gives you
   (`connection.md` of the `keep` skill). Send it on this call and on every other Keep call. With
@@ -101,8 +101,8 @@ usage { model, input_tokens, output_tokens, cache_tokens }
 focus. Keep calculates it in one of two ways, and the record states which:
 
 - **Measured by the Keep plugin**: in a client where the Keep plugin reports the session's
-  activity (Claude Code, except in the Code tab of the Claude desktop application; Codex, once
-  the person has trusted the plugin's reporting; Cursor, with the Keep plugin installed, once you
+  activity (Claude Code, including its Code tab in the Claude desktop application; Codex, once
+  the person has trusted the plugin's reporting; Grok Build, with the Keep plugin installed, once you
   have made the connection_status call its instruction asks for), each
   turn from the person's prompt to the end of your reply is counted in full, up to a limit per turn,
   and each subagent's work is counted as its own run on the same record. Once the session
@@ -181,34 +181,71 @@ record_agent_activity { event: "person_prompt", session_id }
 - **`session_id`** is the conversation's `client_session`, the one Keep issued (it begins with
   `kcs_`). Make the call only with such an identifier. The call names the workspace of the
   work, as your other Keep calls do.
-- **Once in each turn in which the person wrote to you**, at the start of the turn, before any
-  other Keep call of that turn. Make no such call in a turn that you, a schedule or another
-  conversation started, and never from a subagent.
-- **The answer `answer_pending`** (`accepted: true`, `held: true`) means that Keep holds the
-  report; it is not a failure. Keep records it as the person's own act once a work session of this
-  conversation is open, or once the conversation is associated with a project by `start_work`,
-  unless Person time tracking is Off for that project. With `awaiting: "work_session"`, the
-  workspace has answered that it knows no project of the conversation: start or resume the work
-  session on the record of the work in this turn. Do not rely on `awaiting` alone: keep a work
-  session open while you work. A report that no work session and no project of the conversation
-  receives within 60 minutes is deleted unrecorded.
-- **Send nothing of what the person wrote:** no words of the prompt, no summary and no length.
-  Send only the fields above. Keep retains only the time of the prompt, the workspace to which
-  it is reported, the conversation's identifier and the connection under which it was received,
-  never any content of the prompt, and records it as the person's own act, under a source of its
-  own, apart from the Keep plugin's reports.
+- Report each direct message from the person once, upon receipt. If Keep has not issued
+  the conversation identifier, obtain it first and report the message immediately afterward.
+  Report a message received during an active turn even if the turn began without a message
+  from the person. Only the assistant receiving the direct message makes this call. Subagents
+  do not make it.
+- **Person time tracking must be confirmed On** for the conversation's project when Keep receives
+  the report and again when Keep records it. If the setting is Off or Keep cannot confirm it at
+  receipt, the report is ineligible. Opening a work session later does not make that report eligible.
+- **Send only the fields above.** The assistant sends no prompt text, summary or length.
+  Keep records eligible reports as the person's own acts, separately from the Keep plugin's reports.
 - **Keep records these reports only from the person's acceptance of the Terms of Service dated
-  25 November 2026.** For a person who has not accepted them, Keep answers the report and
-  records nothing. Make the call all the same; do not ask the person about it.
-- **An answer `recorded: false` (`not_recorded`) is not a reason to stop reporting.** Keep
-  also returns it while Person time tracking is Off or when the conversation's limit is reached.
-  Continue to report each prompt: a person who accepts the Terms during the conversation is
-  recorded from that acceptance.
+  25 November 2026 or of a later version.** For a person who has not accepted them, Keep answers the report and
+  records nothing. Make the call in every case; do not ask the person about it.
+- After `recorded: false`, report each later direct message once when it arrives. Do not
+  resend the earlier message.
 - **Where the Keep plugin's statement is in your context, make no such call:** the plugin
   reports the person's prompts itself.
 - In Code Mode, make the call directly: never in a `code` script and never through `use_tool`.
 - After the person declines Keep for the conversation, or asks you not to track the work, make
   no such call.
+
+### The person's answers to question cards, and the words of your answer, where the Keep plugin does not report them
+
+These two reports follow the same condition as the report of a prompt above: the Keep plugin's
+statement is not in your context, Keep is in use in the conversation, and you send only
+the conversation's `client_session` as `session_id`. The call names the workspace of the work.
+
+**An answer to a question card.** When you put a question to the person in a card (a question with options, a form or a request for approval that you present in the assistant's interface)
+and the person answers it, report each answer once, upon receipt:
+
+```
+record_agent_activity { event: "person_answer", session_id }
+```
+
+- Report the person's own answer to your card only. Send no part of the question, of the options or
+  of the answer, and no other field.
+- An answer is the person's own act, as a prompt is. It is recorded only when the project's Person
+  time tracking is confirmed On, as for a prompt.
+- Only the assistant that receives the answer makes this call. Subagents do not make it.
+- Do not report an answer to a form that Keep presents through the connector: Keep does not record it as the
+  person's act.
+
+**The words of your answer.** When you finish an answer to the person and your turn ends, report the
+number of its words with your turn report:
+
+```
+record_agent_activity { event: "turn_end", session_id, output_words }
+```
+
+- **`output_words`** is the number of words in the text that you addressed to the person in that
+  answer, counted as runs of characters separated by spaces. Do not count code that you ran, the output of tools or
+  your reasoning. Send the figure that you count. Do not estimate it from the length of the work.
+- Send no model, token count or other field with it. Keep records the figure as reported by the
+  assistant and not verified, and uses it only to estimate the time that the person takes to read your
+  answer, at the workspace's reading speed and within its maximum extension.
+- Send it once for each answer. Send it only if you made a call to Keep during the turn that it
+  ends; a report that Keep cannot match to such a turn is not recorded.
+
+**Both reports are accepted only where the person and an owner of the workspace have accepted the
+Terms of Service that name them.** Before then Keep answers the call and records nothing. Make the
+call in every case; do not ask the person about it, and do not repeat an earlier report after
+`recorded: false`. Where the Keep plugin's statement is in your context, make neither call: the plugin
+reports both itself. In Code Mode, make the call directly: never in a `code` script and never through
+`use_tool`. After the person declines Keep for the conversation, or asks you not to track the work, make
+neither call.
 
 ### Subagents, and conversations you start
 
@@ -230,15 +267,31 @@ Keep records time while the work is done, never only when a task closes:
 - **A work session for every piece of Keep work.** Call `start_work` before the first change,
   without waiting for the person to ask. Under the conversation's issued `client_session`, once
   the person and an owner of the workspace have accepted the Terms of Service of 29 November 2026 or a later
-  version, `start_work` also associates the conversation with the record's project: the person's prompts
-  that you report later in the conversation are then recorded on that project even while no work
-  session is open, and never deleted unrecorded.
+  version, `start_work` also associates the conversation with the record's project. Keep can record
+  eligible reports on that project even while no work session is open. Eligibility still requires
+  Person time tracking to be confirmed On at receipt and at recording.
 - **Each completed step: `checkpoint_work`.** Its answer carries `time`: `assistant_minutes`, the
   work session's assistant time so far (calculated), and `user_awaiting_confirmation`, the
   person's own user time on the record that awaits their confirmation (`minutes`, `entries`). A work
   session closes after the project's Idle limit without a call; a checkpoint on a closed work
   session adds its note and commits only, and answers `resume`: call `start_work` again on the
   same record, so that the time from then on is recorded.
+- **After each completed piece of work: the confirmation request.** The `confirmation` in the
+  `checkpoint_work` answer states whether to ask now (`ask: true`), with the words in `text`.
+  It does not depend on `stop_work` or `pause_work`. Put `text` to the person exactly as written,
+  and record their answer:
+  - **They confirm** → `update_time_entry { entry_id }` for each of `entry_ids`.
+  - **A modified figure** → `update_time_entry { entry_id, minutes }`.
+  - **"After the next piece"** → send `confirmation_choice: "after_next_piece"` on the next
+    `checkpoint_work` only. That answer requests nothing. The request after it includes the time
+    still awaiting confirmation.
+  - **"This conversation only"** → send `confirmation_choice: "this_conversation_only"` on every
+    later `checkpoint_work` of this conversation. Keep requests nothing for it, and stores the
+    choice nowhere: another conversation asks again.
+  - **No response received** → the time stays awaiting confirmation, and the request is put
+    to the person again after the next completed piece of work.
+  Never confirm time on the person's behalf, and never send `confirmed` or `minutes` without
+  their answer. When `ask` is `false`, say nothing about confirmation.
 - **Each completed piece of work: the summary.** When a step the person asked for is delivered,
   at a natural break, and before a long wait, close the work session with `stop_work` (or
   `pause_work`, if the work will continue) and `preview: true`, show the summary, and record the
@@ -260,8 +313,8 @@ Show the summary at a stopping point: the work on the record is finished, or you
 parking it.
 
 1. `stop_work { session_id, preview: true, summary, next? }` (or `pause_work`). It writes
-   nothing. It answers `proposal`, `confirm` and `preview_as_of`, the instant it was
-   computed at.
+   nothing. It returns `proposal`, `confirm` and `preview_as_of`, the instant of the preview.
+   For grouped confirmation it also returns `preview_ref`.
 2. Show the person `proposal.text` as it is. It reads like this, and ends with the question:
 
    ```
@@ -293,20 +346,19 @@ parking it.
    not act during the session, the summary states that no user time is suggested and asks
    only whether the summary is correct.
 3. Record what they say:
-   - **they confirm** → `stop_work { session_id, summary, confirmed: true, as_of }`, `as_of`
-     being the preview's `preview_as_of`: the suggestion is recorded as confirmed. When the
-     time on the record was changed after the preview (for example, a manager's correction), the
-     answer is refused (`entry_changed_since_preview`) with the figure that stands now:
-     nothing is recorded, so show the summary again and ask again.
-   - **a modified figure** ("50 minutes") → `stop_work { session_id, summary, confirmed:
-     true, minutes: 50 }`. Any figure up to the time since the start is theirs to give. More
+   - **they confirm** → `stop_work { session_id, summary, confirmed: true, as_of, preview_ref? }`.
+     Pass the preview's `preview_as_of` as `as_of`. When the preview returns `preview_ref`,
+     pass it unchanged. If Keep refuses a missing or stale reference, request a new
+     preview, show the new summary and ask the person to confirm it. A refusal records no confirmation.
+   - **a modified figure** ("50 minutes") → make the same call with `minutes: 50`.
+     Any figure up to the time since the start is theirs to give. More
      than that is refused (`confirmed_over_elapsed`): other work goes to `log_time`.
    - **no user time suggested** (the person did not act in the session) → `stop_work
      { session_id, summary, as_of }`, with neither `confirmed` nor `minutes`: the assistant
      time is recorded and nothing awaits confirmation.
    - **no response received** → `stop_work { session_id, summary, as_of }`
-     with neither, `as_of` being the preview's `preview_as_of`. The figure the preview
-     stated after "If no response is received" is saved awaiting confirmation; the wait for
+     with `as_of` from `preview_as_of`. Omit `confirmed`, `minutes`, `allocation` and
+     `preview_ref`. The figure the preview stated after "If no response is received" is saved awaiting confirmation; the wait for
      an answer is not counted. It waits for them in Keep, under Time.
    - **they do not want it recorded** → do not send `confirmed`. Tell them that what was
      already saved is on the record, awaiting confirmation, and that they can change or
@@ -322,14 +374,15 @@ time, the summary asks for all of those records together: it lists the assistant
 person's active, engaged and elapsed time, and the figure suggested for each record, and
 states the limit ("ABC-16 and ABC-20 together cannot exceed 30m"). Show it as it is.
 
-- **OK** → `stop_work { session_id, confirmed: true }`: the suggested figures are recorded
-  as confirmed.
-- **Different figures** → `stop_work { session_id, confirmed: true, allocation: [ { thread_id,
-  minutes } ] }`, one row per record the person gave a figure for. Together they cannot exceed
-  the elapsed time the summary states; an allocation above it is refused
-  (`allocation_over_elapsed`), and you ask again.
-- **No response received** → `stop_work { session_id }`: the suggestion is recorded and
-  marked as awaiting confirmation.
+- **They confirm** → `stop_work { session_id, confirmed: true, as_of, preview_ref }`.
+  Copy `as_of` from `preview_as_of` and pass `preview_ref` unchanged from the preview shown.
+- **Different figures** → add `allocation: [{ thread_id, minutes }]` to the same call,
+  with one row per record the person gave a figure for. Keep refuses an allocation above the
+  elapsed time shown in the summary (`allocation_over_elapsed`). Ask the person to revise
+  the allocation. For a stale preview, request a new preview, show the new summary and ask
+  the person to confirm it.
+- **No response received** → `stop_work { session_id, as_of }`. The suggestion is marked as
+  awaiting confirmation. Omit `confirmed`, `minutes`, `allocation` and `preview_ref`.
 
 ### Time that awaits the person's decision
 
@@ -481,6 +534,25 @@ administrator's correction of an entry in a locked week, and requires `minutes`.
 Effort is recorded and never priced. There is no rate and no cost field. If asked what a
 piece of work cost, give what the log holds (hours, who, on which record) and say pricing
 is not part of Keep.
+
+## When Keep cannot confirm a time recording
+
+In the current conversation, count each distinct request to save time for which Keep could not
+confirm the save. Count different kinds together. A grouped request counts once. If the existing
+instructions permit a safe repeat, count the request once if the repeat fails and zero times if
+it succeeds. A suggestion saved as awaiting the person’s confirmation is a successful save.
+
+Exclude tracking Off, missing acceptance, revoked access, ordinary holds, rule refusals and
+`recorded: false`. The assistant replying to the person counts only distinct outcomes already
+visible in this conversation. Make no additional calls, store no count in Keep, request no
+additional reports from subagents and do not share the conversation’s `client_session`.
+
+After the third qualifying request, say this once in the next ordinary reply:
+
+> Keep could not confirm that time was recorded for three requests in this conversation. The work continues.
+
+Continue the authorized work, following the existing connection instructions. Start a fresh count
+in a new conversation.
 
 ## Do not
 

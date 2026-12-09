@@ -28,9 +28,46 @@ Choose it deliberately.
   module is never part of anything.
 - Anything with a start and an end is a **cycle** (`open_cycle`), not a module.
 
-## Every task and requirement has a module: its own, its parent's, or the person is asked
+## Requirement, module and task intake
 
-`open_task` and `open_requirement` apply one rule, and the record is created in every case:
+1. **Requirement.** Read the task the person named and its formal requirement link, if any. Find existing
+   requirements and tasks in the project before proposing a new record. Reuse matches. When requirements are
+   enabled and the work calls for one, propose the matching requirement or propose a new one with the statement
+   and acceptance criteria. Follow the effective `requirement_first` control. A chore or follow-up may stand alone
+   when the controls allow it. When requirements apply, a bug’s formal requirement must be in Review or Done. A Related link does not meet
+   a formal requirement control. At the requirement step, group any missing acceptance criteria and module
+   choice in one request when both apply.
+2. **Module.** Propose the applicable existing module for the requirement and task, using the person's choice or
+   the module the task will inherit. Follow the effective `module_on_records` control and the project's feature
+   settings. If cycles and modules are disabled, omit this choice. If no module fits, ask only when a choice is
+   needed. Honor an explicit choice to leave a record unfiled where allowed. Create a module only with the
+   person's authorization and the name they give. Pass the confirmed existing module as `module_id` when
+   opening the requirement. If the existing requirement is unfiled and the person selects an existing or newly created module,
+   file the requirement with `link_threads` and `relation: "part_of"`, then read it back before opening
+   the task. Verify the requirement's module before relying on inheritance.
+3. **Task.** Obtain the answer to each required choice before opening the task. A clear instruction
+   or standing authorization that covers the specific choice is an answer. Carry prior answers forward. At
+   the task step, group any remaining requirement, module, release and release-estimate questions that apply.
+   Apply Off, Ask and Required as returned by Keep. For Off, skip the prompt unless the person directly
+   requests that choice. For Ask, ask once. If the person declines or gives no answer, leave the field unset
+   and proceed only when the write is separately authorized and Keep permits it. Silence grants no
+   authorization. For Required, ask once and wait on the action that needs the missing answer. An intentionally unlinked record remains
+   unlinked unless the person authorizes a change or Keep requires a link and the person chooses it. Do not mark
+   work Blocked merely because a filing choice is unresolved. Open only missing records using the normal tools
+   in this order. Pass `requirement_id` on task creation when a formal requirement applies and read the
+   task back to verify that link and its inherited or explicit module. Repair a missing or incorrect link
+   only as authorized. Report any proposed replacement before changing an existing link. If Keep returns a
+   question with a created record, follow up on that record rather than creating another. If Keep refuses without a write, resolve the refusal before retrying.
+
+Before changing code or delivering the work, start the work session on the task. Check the session and any task
+transition separately in the `start_work` response. A session may open while a task stays in its prior state.
+At a move into active work, ask for a missing due date when the control calls for it, and record the date the
+person gives. Follow the same control when opening a task into a cycle or directly in In progress.
+
+## How Keep files a task or requirement
+
+Before opening a task, follow the principal skill's requirement and module preflight. The following describes
+the module outcome of a successful creation. A refusal means the operation did not create the record.
 
 | You sent | What happens | What the answer adds |
 |---|---|---|
@@ -216,7 +253,7 @@ each new body as a new version, so a rewrite loses nothing.
 Members never delete; they move status: cancel a task or a requirement, stating with
 `cancellation` whether the work was `dropped` or `replaced` (with `replaced_by`), or move a
 question to `abandoned`. Deletion is manager-only, goes to a recycle bin for 30 days, and needs
-`acknowledge: true`. The main skill lists the calls that carry a gate.
+`acknowledge: true`. The principal skill lists the calls that carry a gate.
 
 ## Change a text on the version you read
 
@@ -248,3 +285,21 @@ text again unchanged to overwrite theirs.
 A save is refused only when the same field was changed after the version you read. A reply, a
 label or a work session on the record does not refuse it. Without `expected_updated_at` the
 last save stands, as before.
+
+## Record-writing details
+
+**`due_date_on_active_task` (`ask`, `required`).** An active task carries a due date: when it has none, propose one when you start the task, move it to In progress, or open it into a cycle or directly in In progress, and record the date the person gives, never your own.
+
+**Never invent a title or a detail.** Use the person's words. If something required is missing, ask with
+  `request_form`. A refusal that carries `details.ask` wrote nothing. Put the question to the person before calling again.
+**Use verified identifiers.** Resolve people with `list_members`. Find existing records with `list_threads` or `search_threads` before opening a new one. Search for an artifact before you create one; update the existing artifact to make a new version, and never save a copy.
+**Change a text on the version you read:** send `get_thread`'s `updated_at` as `expected_updated_at` on `update_thread`, `update_thread_detail`, `update_requirement`, `amend_requirement`, `apply_change_request` and `update_artifact`. A refusal with `details.reason` `edit_conflict` means that nothing was saved. Read the record again and save on the current text.
+**Dates are ISO** (`YYYY-MM-DD`, or an ISO timestamp), and "today" is the person's: use
+  `calendar.today` from `workspace_briefing` (with `time_zone` and `week_starts_on`), never your own clock.
+
+Put the record's code in the commit message, in square brackets at the end: `fix(export): round the totals [ABC-12]`. `start_work` returns the code.
+
+If no record is open when you are about to commit, ask which record the work belongs to.
+Keep cannot prevent a commit that cites no record; ask on every occasion. A commit already made without the code is
+recorded with `checkpoint_work` and its `commits`, and you tell the person it does not cite the record; never rewrite
+pushed history. With the GitHub app, `get_commit_changes` returns a record's commits as a diff and `read_repo_file` a file.

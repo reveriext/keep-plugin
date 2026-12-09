@@ -11,6 +11,28 @@ Every cycle has a `start_date`, an `end_date` and a `goal`. Statuses are `upcomi
 `active` → `closed`. If the thing you are describing has no dates, it is a **module**, not a
 cycle: see `records.md` of the `keep` skill.
 
+## Checking the release cycle before starting work
+
+Read the task's parent cycle with `get_thread`, using `detail.parent_cycle_id` or `parent_cycle`.
+If a sub-task has no direct cycle, follow `detail.parent_task_id` through the parent tasks until
+you find the nearest parent task assigned to a cycle. When a parent task ID is absent, follow an
+outgoing `parent` link to a task only if the parent is unambiguous. Report that cycle as planning
+context and state which parent task belongs to it. If no cycle is identified, read the applicable
+release if known. If the release is unclear, ask which release applies. Use the cycle's recorded
+status even when the work-session summary lists an Active release elsewhere.
+
+When the applicable release is Upcoming, name the task and state the release's recorded status
+in the project review. If an earlier release has been deployed and its cycle remains open in Keep,
+name that release and report the verified items that prevent closure. Read the release cycle, its
+deployment task, its unsettled tasks and targeted requirements, and check the release notes, release
+tag and applicable `supersedes` link. Use the release records and deployment evidence. Report any
+item you cannot verify as unverified.
+
+If the person authorizes activation, apply [the successor procedure](#activating-the-successor)
+to the existing Upcoming release. Activation can proceed while closure of the deployed release is
+pending. Authorization to start or resume a task does not authorize a cycle change. Report the
+recorded status and any pending action before proceeding with the authorized work.
+
 ## Planning a cycle
 
 A cycle is planned from its goal, its dates and the estimates of its tasks.
@@ -159,20 +181,38 @@ is refused. These fields are refused on a sprint, a phase or a milestone (a mile
 the project-manager capability. Record them when the release is deployed, not before:
 `deployed_at` is a fact about what happened.
 
-## Close one, open the next
-
-A release is completed in this order:
+## Completing a deployed release
 
 1. Move each unfinished task to the next release, with its reason, and settle every requirement
    targeted at the release.
 2. Mark the deployment task Done once the deployment is complete.
 3. Record the release tag, and link the release it replaces (`supersedes`).
-4. Close the release cycle with its release notes in `completion_note_md`.
-5. **Open the next release cycle** immediately, so the work in progress has a release to be
-   assigned to.
-6. **Re-point the standing Maintenance phase** at the version now in production: write its goal
+4. When the person has authorized closure and the requirements for closure are verified, close the
+   release cycle with its release notes in `completion_note_md`. If Keep refuses the transition,
+   report the blockers it returns. Verify the cycle's recorded status and completion artifact with
+   `get_thread` before reporting it as Closed.
+5. **Re-point the standing Maintenance phase** at the version now in production: write its goal
    with `update_thread_detail` and `patch.goal_md`, naming the release in production. This is a
    practice, not a rule Keep enforces.
+
+## Activating the successor
+
+1. Use the successor's ID if known, or resolve its record code with `search_threads`. If neither
+   identifies the release, search the project for the expected title with `list_threads`, using
+   `kind: "cycle"`, `type: "release"`, `status: "all"`, `q: <expected title>` and
+   `include_archived: true`. Verify with `get_thread` that the record is the intended successor and
+   belongs to the same project. If the match is archived, report it and ask how to proceed. If
+   results reach the limit or the match is unclear, narrow the search or ask the person to identify
+   the release. Open a cycle only when the search establishes that no matching release exists and
+   the person authorizes creation.
+2. With the person's authorization, verify the successor's current status with `get_thread`
+   immediately before the transition. For an Upcoming successor, call
+   `transition_thread { thread_id: <successor>, new_status: "active" }`. This transition can
+   proceed independently of closing the deployed release. If the successor is already Active,
+   report that status. A Closed successor requires separate authorization to reopen.
+3. Read the successor with `get_thread` and report its recorded status. If Keep refuses the
+   transition or the recorded status is not Active, report what Keep returned and what remains
+   pending.
 
 **Maintenance is a standing cycle.** Keep refuses to close a cycle labeled `maintenance`. Production bugs against the released version go to
 the maintenance phase and ship as patches while the next version is being built; features go

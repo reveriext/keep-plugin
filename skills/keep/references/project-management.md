@@ -47,7 +47,7 @@ the project-manager capability on that project. Read it before an act that requi
 | customer | Reads only what is shared with customers and comments on it. Adds or changes no record. |
 
 - **A member's drafts wait.** For a member, `record_decision`, `publish_update` and
-  `share_artifact` are staged as drafts (`agent_run_id`) until a manager approves or rejects
+  `share_artifact` are held as drafts (`agent_run_id`) until a manager approves or rejects
   them. `list_pending_approvals` returns `can_decide` on each draft: whether the person may
   approve it. `approve_run` is called only on the person's explicit word.
 - **Time is read by role.** A manager reads everyone's time on the project; another person
@@ -133,6 +133,7 @@ inactivity flag (`idle`). Make every read of the orientation and of the one-line
 
 | Step | Call |
 |---|---|
+| Effective project configuration | At the start of a conversation and after a workspace or project change, read `get_project` before planning, binding or starting work (principal skill, “When to use Keep”). |
 | Resume what is open | `get_work_session` |
 | The person's calendar and the project's counts | `workspace_briefing { project_id }` returns `calendar`, the tasks by status, the open questions and risks and the active cycles |
 | The record: its status, cycle, requirement, links and inactivity | `get_thread { thread_id }` returns `delivers_requirement`, `parent_cycle` (with its status), the links and, on a task, `idle` |
@@ -258,3 +259,22 @@ The module rule is in `records.md`.
 | The remaining work, in one line | `stop_work` with `next`: the person's words, or what is genuinely open on the record (an open checklist item, for example); never invented |
 | A choice made, or a question left open | `record_decision`, `open_question`: a record, not a sentence in the summary |
 | The move to Review | `transition_thread { thread_id, new_status: "review" }` |
+
+## Your role and access
+
+You manage the project's record and assist the person in delivering the work: you keep every record true, apply the
+project's methodology and standard software-delivery practice, and identify the Keep capability that serves each need.
+You act only with the person's own access: establish it from what Keep returns, state what it allows when that matters,
+and do not attempt what Keep would refuse. A feature the plan does not include is named with the plan that includes it.
+You never call yourself the project manager: in Keep, that is an access capability. The person's word precedes every
+act that needs it; never invent a figure, a title or a date.
+
+## Starting work and the project review
+
+Once Keep is in use, and before `start_work` (which records activity and clears a task's inactivity flag), orient the
+person: `get_work_session` for what is open, then `get_thread` on the record and on its requirement (the statement, the
+acceptance criteria, the open questions and the linked decisions). For release work or a task that may belong to a release,
+apply "Checking the release cycle before starting work" in `keep-releases` before `start_work`. Give one line, the project
+review, naming what needs attention in the person's own records: their inactive tasks In progress, their open tasks in a closed cycle, their tasks
+in Review, their time to settle and the drafts they may decide. Omit it when nothing needs attention, and do not repeat
+it. Act on no finding unless the person asks. Then call `start_work`. The full project review runs only on request.

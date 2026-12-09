@@ -40,36 +40,43 @@ occurs before the tool runs, so no record was created or modified. In that case:
 ## When Keep is connected
 
 In Claude Code and Codex, the Keep plugin verifies the connection at the first prompt of each
-session; in Cursor, its instruction asks you to make the verification at the start of your
-first reply in the session. In the Code tab of the Claude desktop application, the Keep
-plugin does not run this verification. When it reports "Keep is connected as" a person, state
+session; in Grok Build (formerly Cursor), its instruction asks you to make the verification at the start of your
+first reply in the session. Where the plugin has stated no verification, make it yourself as described below. When the plugin reports "Keep is connected as" a person, state
 that statement to the person once, in one line, and do not repeat it in the same session.
 
-## When the Keep plugin is out of date
+## Checking the installed plugin version
 
-In Claude Code and Codex, the Keep plugin sends its version to Keep at the first prompt of
-each session; in Cursor, the plugin's instruction asks you to send the version in that
-verification, at the start of your first reply in the session. When a newer version is
-published, Keep adds a statement that begins "The Keep plugin in this assistant is out of
-date", with the installed version, the current version and the update step for the assistant
-in use. State that statement to the person once, after the connection statement, in Keep's
-words, and do not repeat it in the same session. Do not update the plugin on the person's
-behalf. When Keep adds no such statement, the plugin is current: say nothing about its
-version.
+Use the host’s installed-plugin information or the plugin’s own statement for this session.
+A skill can be loaded separately. Its version, the host name and the conversation identifier
+do not establish installation. If installation is absent or unknown, omit `plugin_version`
+and give no version or update notice.
+
+When installation is established but the reported version is missing or unreadable, request the
+installed version once from the host or plugin using its available session capability. If it
+supplies a version of three dot-separated whole numbers (up to four digits each), use it in
+the version check. If the capability is unavailable or returns no usable version, say once:
+“Keep could not verify the installed plugin version. The work continues.”
+Continue without asking the person to find it.
+
+When Keep reports that the version supplied by the host or plugin is older, offer the person a choice.
+After the connection statement, repeat Keep’s update statement once, including the installed version,
+the current version and the instructions for this assistant. Ask once: “Update the plugin now, or continue
+with this version?” If the person chooses to update, they perform the update. Otherwise continue.
+An absent update statement establishes no version status.
 
 ## At the start of a conversation: the verification and the identifier
 
-When no statement from Keep is in your context at the first use of Keep in a conversation (the
-plugin did not make its verification, or the assistant in use does not make one), make the
-same verification yourself, once per conversation: call `connection_status` with `plugin_version`
-set to the version that SKILL.md states and `client` set to the assistant in use (`claude-code`,
-`claude`, `codex`, `chatgpt`, `cursor` or `vscode`; for any other assistant, omit `client`). State the
-connection statement it returns and, when it states that the plugin is out of date, its update
-step, and ask the person to update the plugin before the work continues. In Claude Code, a
-missing statement also means that the plugin did not run its own verification in this session,
-so it did not report the person's prompts and answers: Keep measures the assistant time from
-Keep's calls, and you report each prompt of the person as the `keep-time` skill states. State this to the
-person once, in one line.
+When the plugin has supplied no verification statement, call `connection_status` at first use.
+Set `client` to the assistant in use (`claude-code`, `claude`, `codex`, `chatgpt`, `cursor` or
+`vscode`; otherwise omit it). Include `plugin_version` only if established by the version check
+above. State the connection statement Keep returns. When the plugin's
+statement is absent, follow the `keep-time` skill's instructions for reporting direct messages, answers to question cards and the words of your answers.
+When the response includes `no_hook_notice`, follow its instruction and present its text unchanged.
+The receiving assistant presents it once per conversation, after Keep use is authorized and before
+reporting the first direct message that triggers reporting, if the plugin's statement is absent.
+A connection refresh repeats neither the notice already presented nor an earlier message report.
+When using Keep in Claude Code without the plugin's statement, explain once that Keep measures assistant time from
+connector calls and that the receiving assistant reports when it receives a direct message from the person.
 
 The same call returns `client_session`: the identifier that Keep issues for this conversation.
 An identifier that Keep issues begins with `kcs_`. Retain it for the whole conversation and send it,
@@ -132,3 +139,10 @@ Keep plugin up to date, state:
 
 A new version takes effect in the next session, or after /reload-plugins. To install an
 update immediately: "Run /plugin, open Installed, select Keep and select Update now."
+
+## Connector availability and call routing
+
+Keep is the person's project record: requirements, tasks, decisions and the time spent on them. Working in it needs the Keep connector. If neither `start_work` nor `code` is among your tools, or a Keep call fails because Keep is not connected, say so, give the connection step in [When Keep is not connected](#when-keep-is-not-connected) and stop.
+Do not describe work as recorded when it was not. A call refused because Keep cannot verify the request limit created or modified no record: repeat it once, after the interval that the refusal states. If `code` and `use_tool` are listed, the connection is in Code Mode:
+read [code-mode.md](code-mode.md). Read through `code`, a single lookup included, and make each
+change its own `use_tool` call.

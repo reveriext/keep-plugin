@@ -66,7 +66,14 @@ each section, under its `key`), `notes` and `link`.
 Write in a formal register: complete, neutral sentences, no contractions, no exclamation
 marks, and Keep's own terms ("period", "Delivered", "Summary", "Details", "user time"). The
 Time report shows user time, including the person's own time awaiting confirmation; another
-person's time is included once it is confirmed or settled. It does not include assistant time.
+person's time is included once it is confirmed or settled. Assistant time is a separate
+section of the Time report, `assistant_time`: the period's total (`minutes`), the
+Unallocated assistant time (`unallocated_minutes`, assistant time recorded on no record) and,
+in `by_record`, the records with the most assistant time, each with its code, title,
+`minutes` and `tokens` (the reported input and output token counts and their `basis`, or null
+when none was reported). `not_named_minutes` is assistant time on records that Keep does not
+name for the reader; it is part of `minutes` only. Never add assistant time to user time, and
+state that its figures are provisional estimates.
 
 ## Refusals
 

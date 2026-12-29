@@ -24,7 +24,8 @@ estimates, calculated from the recorded compute and the data available.
    change, and again when the work moves to another record. Retain its `session_id`. A task moves to In progress and is
    assigned to the person if nobody holds it. If it answers `held_by_other`, say who holds it and ask; do not take it.
 2. **Checkpoint.** Call `checkpoint_work` at each finished step, with one line (`note`, past tense) and your commits
-   (`commits`: `sha`, `message`, `repo` as `owner/name`). When it answers `resume`, call `start_work` again.
+   (`commits`: `sha`, `message`, `repo` as `owner/name`). When the answer carries `resumed_from`, use the
+   `session_id` it returns in later calls; when it carries `resume`, call `start_work` again.
 3. **At the end of each piece of work** (a step the person asked for is delivered, a natural break, a long wait, every
    move to Review or Done), call `stop_work` (or `pause_work`) with `preview: true` and a `summary` of what the session
    achieved; it writes nothing. Show `proposal.text` exactly as returned and wait for the person's answer.

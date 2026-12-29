@@ -24,7 +24,7 @@ can create one workspace on the Free plan, without payment details.
 |---|---|---|
 | The Keep connector | Keep's tools, through a remote MCP server at `https://mcp.hykeep.app/mcp` over Streamable HTTP | Every assistant that connects to remote MCP servers |
 | The Keep skills | The instructions that tell the assistant how to work in Keep, in the Agent Skills format: the principal skill `keep` and four specialist skills | Every assistant that reads Agent Skills |
-| Connection verification and assistant time | The hooks and the scripts they run, described below | Claude Code, including its Code tab in the Claude desktop application; Codex; and Grok Build (formerly Cursor). Not available in Claude on the web, in the desktop chat or in the package submitted to the OpenAI directory. |
+| Connection verification and assistant time | The hooks and the scripts they run, described below | Claude Code, including its Code tab in the Claude desktop application; Codex; and Grok Build (formerly Cursor). Another part of Claude that loads plugin hooks, such as Cowork, may also run them; Keep has not verified them there. Not included in the package built for the OpenAI directory. |
 
 ### The Keep skills
 
@@ -64,7 +64,7 @@ project manager: in Keep, that is an access capability a person holds on a proje
   call once, and, if it is refused again, states Keep's refusal to you.
 
 The skill is instructions. It measures nothing and blocks nothing: where the plugin's hooks do
-not run (in Claude on the web and in the desktop chat, in Codex before its hooks are
+not run (in a Claude conversation that ignores plugin hooks, in Codex before its hooks are
 trusted, in Grok Build with the connector alone, and in an assistant that runs none of them), Keep
 calculates assistant time from the assistant's own calls, and nothing stops a commit that names
 no record. If your assistant does not follow it, tell it to "use the Keep skills". Where the
@@ -73,8 +73,9 @@ give the assistant the instructions quoted below, and report the assistant's wor
 presence while assistants work, to Keep; they perform only the functions stated under "What the
 plugin runs, reads and sends in Claude Code" and "What the plugin runs, reads and sends in Codex
 and Grok Build". The plugin's hooks run in the Code tab of the Claude desktop application, as in the Claude Code
-command line; they do not run in Claude on the web or in the desktop chat: there, as in every assistant where they do
-not run, the connector and the skill record the time.
+command line. Claude's documentation states that chat ignores plugin hooks, except in the unified Claude
+experience, and that Cowork loads them. Keep has not verified them in either; where they run, they can run
+commands on your computer. Where they do not run, the connector and the skill record the time.
 
 ### The conversation's identifier
 
@@ -156,9 +157,8 @@ work is established.
 ### Assistant time in Claude Code
 
 In Claude Code, where its hooks run, the Keep plugin measures the assistant time of each session.
-Its hooks run in the Code tab of the Claude desktop application as in the command line; in Claude on the web and in
-the desktop chat they do not run, and there Keep calculates the assistant time from the assistant's calls to Keep, as
-for any other assistant. The script
+Its hooks run in the Code tab of the Claude desktop application as in the command line. Where they do
+not run, Keep calculates the assistant time from the assistant's calls to Keep, as for any other assistant. The script
 `usage.mjs` records, in the background, when you submit a prompt, when you answer a question the
 assistant asks in Claude Code's question dialog, when the assistant finishes its reply, when a
 subagent starts and stops, and when the session ends, and reports each of these events to Keep.
@@ -551,6 +551,7 @@ saved or sent, and the assistant time is unaffected.
   that the Keep plugin reports nothing and no user time is suggested from it, and leaves the Keep connector
   available; assistant time is then calculated from Keep's calls only.
   An organization can restrict hooks with `allowManagedHooksOnly`.
+- **For you, elsewhere in Claude.** Disable or uninstall the Keep plugin in Claude.
 
 ### What the plugin runs, reads and sends in Codex and Grok Build
 

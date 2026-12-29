@@ -177,7 +177,8 @@ record a decision to capture a meeting, and do not bury a choice in a meeting no
   does, on any record. `reply_to_thread { thread_id, body, audience: 'customer' }` shows it to
   the customers who can read the record, and is refused on a record that is not shared with
   one (`customer_shared` on `get_thread` says which). Only send a customer what is meant for
-  them. A customer's own comment is always customer audience.
+  them. A customer comments only on an open question that is shared with them, and that comment is
+  always customer audience; any other comment by a customer is refused.
 - Feedback is **not** the team's own work item. For that, use `open_task`. For an internal
   open question, use `open_question`.
 - When a piece of feedback points at something genuinely new the product should do,

@@ -44,15 +44,16 @@ the project-manager capability on that project. Read it before an act that requi
 | manager | A member who also holds the project-manager capability: approves or rejects drafts (`approve_run`, `reject_run`), changes a record's customer exposure, moves artifacts out of their container, reads the team's time and the recycle bin, deletes records to the recycle bin, modifies the project's delivery standards, decides decisions and reads the reports (`get_report`). |
 | member | Does the work: opens, edits and moves records, and records their own time. |
 | viewer | Reads the project's records, and adds or changes none. |
-| customer | Reads only what is shared with customers and comments on it. Adds or changes no record. |
+| customer | Reads only what is shared with customers, and comments only on an open question that is shared with them. Adds or changes no record. |
 
 - **A member's drafts wait.** For a member, `record_decision`, `publish_update` and
   `share_artifact` are held as drafts (`agent_run_id`) until a manager approves or rejects
   them. `list_pending_approvals` returns `can_decide` on each draft: whether the person may
   approve it. `approve_run` is called only on the person's explicit word.
-- **Time is read by role.** A manager reads everyone's time on the project; another person
-  reads every entry on one record, and only their own entries across a project; a customer
-  reads only their own (`list_time_entries` returns the `scope` it applied).
+- **Time is read by role.** A manager reads everyone's time on the project. Another person
+  reads only their own entries; on one record they also read each person's totals of user time
+  and assistant time, in `people`, and never another person's entries. A customer reads only
+  their own (`list_time_entries` returns the `scope` it applied).
 - **An act that requires the capability** is refused with `manager_required` when the person
   lacks it. State whose act it is, and do not retry.
 

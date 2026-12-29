@@ -40,7 +40,7 @@
             "input": {
               "session_id": "${session_id}",
               "format": "hook",
-              "plugin_version": "3.7.0",
+              "plugin_version": "3.8.0",
               "client": "claude-code"
             },
             "timeout": 10

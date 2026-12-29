@@ -1,8 +1,29 @@
 # Changelog
 
+## 3.8.0
+
+29 December 2026
+
+- Time, a work session closed after inactivity: a checkpoint from the same conversation resumes the
+  work as a new work session, and the assistant uses the `session_id` that the answer returns in later
+  calls. The interval in between is not counted. The checkpoint of a subagent does not resume the
+  work. Where the answer carries `resume` instead, the assistant calls `start_work` again.
+- Time, while the Keep plugin reports the assistant's work: Keep does not close the work session during
+  a reported turn, for up to four hours, and does not close it within 30 minutes of the run's last
+  activity.
+- Time, checkpoints: the assistant calls `checkpoint_work` after each completed step, and at intervals
+  of no more than five minutes within a long step.
+- Time, who can read it: a person who does not manage the project reads only their own time entries. On
+  one record they also read each person's totals of user time and assistant time; another person's
+  user time is counted there once it is confirmed or settled. A customer reads only their own entries.
+- Customers: a customer comments only on an open question that is shared with them. Any other comment by a
+  customer is refused.
+- Claude desktop application, Code tab: the Keep plugin's hooks run there. The statement in the 3.5.1
+  entry that they do not run there is corrected.
+
 ## 3.7.0
 
-4 December 2026 <!-- provisional: the date of the release is confirmed when plugin 3.7.0 is published -->
+9 December 2026
 
 - Connection and the version check: the principal skill reads the effective configuration of the
   project with `get_project` before it plans, associates a conversation with a project or starts work,

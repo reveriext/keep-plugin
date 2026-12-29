@@ -111,9 +111,12 @@ focus. Keep calculates it in one of two ways, and the record states which:
   to the record the work then focuses on; otherwise it remains on the project, unallocated.
 - **Measured from Keep's calls**: elsewhere, Keep sees only its own calls. Every call that
   names the record counts as activity, and an inactivity period equal to the project's Idle
-  limit (10 minutes by default) closes the session. So
-  forty minutes of work between two calls is a few minutes on Keep's count: checkpoint at
-  each completed step. The calls of one conversation form one run when each carries the
+  limit (10 minutes by default) closes the work session. Assistant time is counted for an
+  interval of up to five minutes between two calls, or up to the Idle limit if that is
+  shorter, and none is counted for a longer interval unless the Keep plugin reports the
+  work. Call
+  `checkpoint_work` after each completed step, and at intervals of no more than five minutes
+  within a long step. The calls of one conversation form one run when each carries the
   conversation's `client_session`. A conversation that only reads, with no work session and
   no change to a record, records no assistant time and leaves nothing to settle, provided that
   no work session of the person is open while it reads.
@@ -162,8 +165,13 @@ beside the original entry.
 The assistant never asks the person for either figure. The summary states both, and the
 person confirms or modifies the user time only.
 
-A checkpoint or a stop on a session that was already closed after inactivity is still
-accepted and updates the same entry, so a late summary is not lost.
+A checkpoint on a work session closed after inactivity resumes the work as a new work
+session: the answer returns the `session_id` of the new work session, and `resumed_from` names
+the closed work session. Time is recorded again from that checkpoint, and the interval in
+between is not counted. Only a checkpoint from the same conversation (the closed work
+session's `client_session`) resumes the work; a subagent's checkpoint does not, and its answer
+carries `resume`. A stop, or a checkpoint that cannot resume the work, is still accepted and updates the
+same entry, so a late summary is not lost.
 
 ### The person's prompts, where the Keep plugin does not report them
 
@@ -273,9 +281,12 @@ Keep records time while the work is done, never only when a task closes:
 - **Each completed step: `checkpoint_work`.** Its answer carries `time`: `assistant_minutes`, the
   work session's assistant time so far (calculated), and `user_awaiting_confirmation`, the
   person's own user time on the record that awaits their confirmation (`minutes`, `entries`). A work
-  session closes after the project's Idle limit without a call; a checkpoint on a closed work
-  session adds its note and commits only, and answers `resume`: call `start_work` again on the
-  same record, so that the time from then on is recorded.
+  session closes after the project's Idle limit without a call that names its record. While
+  the Keep plugin reports the assistant's work, the work session is not closed during a
+  reported turn (for up to four hours) or within 30 minutes of the run's last activity. A checkpoint on a work session closed after
+  inactivity resumes the work and returns the `session_id` of the new work session: use it in
+  later calls. Where the answer carries `resume` instead, call `start_work` again on the same
+  record, so that the time from then on is recorded.
 - **After each completed piece of work: the confirmation request.** The `confirmation` in the
   `checkpoint_work` answer states whether to ask now (`ask: true`), with the words in `text`.
   It does not depend on `stop_work` or `pause_work`. Put `text` to the person exactly as written,
@@ -512,9 +523,13 @@ list_time_entries { project_id | thread_id, user_id?, from?, to?, when? }
   (`minutes`, `entries`, `unconfirmed_minutes` and `unconfirmed_entries`, over every match).
   The cap would make the arithmetic incorrect.
 - **Whose entries are returned.** A person who holds the project-manager capability reads
-  everyone's entries on the project, and one member's with `user_id`. Anyone else reads every
-  entry on one record (`thread_id`), and only their own across a project; a customer reads only
-  their own. The answer's `scope` says which was applied.
+  everyone's entries on the project, and one member's with `user_id`; another person's entry is
+  listed once it is confirmed or settled. Another person reads only their own entries, on one
+  record (`thread_id`) or across a project. On one record the answer also gives each person's
+  totals of user time and assistant time, in `people`, over the whole record whatever the period
+  requested; another person's user time is counted there once it is confirmed or settled.
+  `totals` and `assistant_time` are the reader's own. A `user_id` naming another person is not
+  applied. A customer reads only their own entries. The answer's `scope` says which was applied.
 - The Time report (`get_report`, in the skill that the `keep` skill names for reports) is the project's own account of its time, for
   its managers.
 
